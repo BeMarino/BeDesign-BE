@@ -1,0 +1,96 @@
+## 3.5.7
+- Stampa: ricerca etichette, disposizione visuale, scambio quadranti, opzioni avanzate richiudibili.
+
+## 3.5.6
+- PDF etichette: quantità e colori storici per articolo, senza prezzi o marca/materiale. Mantiene il layout Poste Delivery Business.
+
+## 3.5.5
+- Riutilizzo dello spazio bianco per Poste Delivery Business e layout analoghi; nomi fuori dal contenuto, riduzione solo se necessaria.
+
+## 3.5.4
+
+- Nomi articoli sotto ogni etichetta nel PDF di stampa, ricavati dall’ordine sul backend. Nessuna modifica agli allegati originali o ai client.
+
+## 3.5.3
+
+- Rotazione foto prodotto di 90° in entrambi i sensi, anche durante creazione ordine. Salvataggio dei pixel ruotati in PNG; originali non sovrascritti.
+
+## 3.5.2
+- Creazione prodotto durante la compilazione ordine; modifica ordine esistente e articoli. Codice e provenienza invariati.
+
+## 3.5.1
+- EVO-014: ritaglio intelligente attivo, margine sicurezza 3 mm configurabile, rotazione automatica, esclusione ordini conclusi e annullati, nessuno storico CUPS.
+
+## 3.5.0 — EVO-014
+- Stampa etichette A4 in quattro quadranti, PDF e invio CUPS.
+- Configurazione CUPS amministrativa web; verifica dimensioni etichette necessaria.
+- Consultare EVO-014.md per limiti e validazione.
+
+## 3.4.2
+
+- Quarantena reversibile e interfaccia amministrativa; nessuna eliminazione definitiva.
+
+## 3.4.1
+- EVO-003: audit amministrativo foto orfane, senza cancellazione; protegge riferimenti correnti e backup, attesa 7 giorni.
+
+## 3.4.0
+
+- EVO-003 prima fase: cache immagini Android su disco, limite 200 MB, eliminazione LRU, pulizia manuale e logout.
+- Nessuna cancellazione automatica delle immagini server; offline dati e configurazione limite ancora da implementare.
+- Compilazione Flutter e test Android non eseguiti.
+
+## 3.3.7
+
+- EVO-002: endpoint catalogo e filamenti dedicato, utilizzato durante la compilazione ordine.
+- SSE e paginazione locale mantenuti. Bootstrap completo ancora necessario.
+- Test manuali: aggiornamento catalogo durante compilazione, conservazione bozza, sincronizzazione successiva.
+
+# Changelog
+
+## 3.3.6
+- SSE per notifiche di revisione, fallback polling silenzioso.
+- Paginazione locale ordini e catalogo (20 per pagina).
+- Caricamento iniziale completo ancora necessario.
+
+## 3.3.5
+- Bobine visibili nel riepilogo degli articoli.
+- Endpoint revisione e verifica leggera web prima della sincronizzazione.
+
+## 3.3.4
+- Checkbox Stampato visibile nel riepilogo ordine.
+- Sincronizzazione automatica ordini e dashboard ogni 5 secondi.
+- Stato ordine indipendente; nessuna migrazione.
+
+
+## 3.3.3
+- Stato unico per ordine; checkbox Stampato per articolo.
+- Dashboard e filtri per stato ordine.
+- Migrazione conservativa degli stati precedenti. Aggiornare backend e app insieme; backup prima del rilascio.
+
+
+## 3.3.2
+- Aggiornamento catalogo e filamenti durante creazione e modifica ordine.
+- Dashboard navigabile con filtri per stato e conteggio ordini.
+- Nessuna migrazione database. Test funzionali da validare.
+
+## 3.3.1
+- Aggiunta prodotti a ordini esistenti, con quantità, filamento, peso e prezzo.
+- Totale aggiornato mantenendo la differenza in euro rispetto al listino e gli importi incassati.
+- Nessuna migrazione database. Test dispositivo da eseguire.
+
+## 3.3.0
+- EVO-002 (prima fase): API v2 per ordini, prodotti e filamenti, paginazione e filtri lato server.
+- Sincronizzazione incrementale web e Android con token di revisione e fallback a snapshot completo.
+- API legacy conservate; nessuna migrazione database.
+- Compatibile con Android 1.0.33 (build 34); client precedenti ancora supportati.
+- Paginazione delle interfacce e sincronizzazione automatica in background rinviate.
+- Test unitari locali: 7/7; test HA, MariaDB e Flutter da eseguire.
+
+## 3.2.1
+- EVO-012: identificativi ordini per provenienza e nomi etichette di spedizione.
+
+## 3.2.0
+- EVO-001: immagini originali su filesystem, migrazione Base64 e deduplicazione.
+
+## 3.1.5
+- Allineamento web e Android: icone filamenti, etichette e gestione ordini.

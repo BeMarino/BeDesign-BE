@@ -1,0 +1,22 @@
+type: markdown
+title: be.design Orders
+content: >-
+  {% set e = 'sensor.bedesign_pending_orders' %}
+  {% if states(e) in ['unknown','unavailable'] %}
+  Gestionale non disponibile.
+  {% else %}
+  **Ordini in sospeso: {{ states(e) }}**
+
+  Da stampare: {{ state_attr(e,'to_print') }} · In stampa: {{ state_attr(e,'printing') }}
+
+  {% for o in state_attr(e,'orders') or [] %}
+  **Ordine {{ o.orderCode | default(loop.index) }} — {{ o.status | e }}**{% if o.shipBy %} — Spedire entro {{ o.shipBy }}{% endif %}
+
+  {% for i in o['items'] %}
+  - {{ i.name | e }} × {{ i.qty }} — {{ "Stampato" if i.printed else "Da stampare" }}
+  {% endfor %}
+
+  {% else %}
+  Nessun ordine in sospeso.
+  {% endfor %}
+  {% endif %}

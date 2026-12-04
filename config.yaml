@@ -1,0 +1,42 @@
+name: be.design Orders
+version: '3.5.7'
+slug: bedesign_orders
+description: Gestione ordini stampa 3D
+arch: [aarch64, amd64]
+startup: application
+boot: auto
+init: false
+ports:
+  8080/tcp: 8080
+webui: http://[HOST]:[PORT:8080]
+
+map:
+  - share:rw
+
+homeassistant_api: true
+options:
+  db_enabled: false
+  db_host: core-mariadb
+  db_port: 3306
+  db_name: bedesign
+  db_user: bedesign
+  db_password: ""
+  ha_enabled: false
+  ha_api_token: ""
+  ha_notifications: true
+  ha_notify_service: notify.mobile_app_s26
+  ha_notify_services: ""
+  ha_notify_deleted: true
+schema:
+  db_enabled: bool
+  db_host: str
+  db_port: port
+  db_name: str
+  db_user: str
+  db_password: password
+  ha_enabled: bool
+  ha_api_token: password
+  ha_notifications: bool
+  ha_notify_service: str
+  ha_notify_services: str
+  ha_notify_deleted: bool

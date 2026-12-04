@@ -1,0 +1,18 @@
+# Aggiungere sotto rest: esistente, se presente (non duplicare la chiave).
+rest:
+  - resource: http://192.168.1.85:8080/api/ha/summary
+    headers:
+      Authorization: !secret bedesign_api_authorization
+    scan_interval: 30
+    timeout: 10
+    sensor:
+      - name: Bedesign pending orders
+        unique_id: bedesign_pending_orders
+        value_template: '{{ value_json.pending }}'
+        json_attributes:
+          - orders
+          - to_print
+          - printing
+          - post_production
+          - to_pack
+          - ready

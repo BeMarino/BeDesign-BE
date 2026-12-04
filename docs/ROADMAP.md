@@ -1,0 +1,13 @@
+# Roadmap
+- EVO-001 immagini: validata dall'utente
+- EVO-012 codici ordini: validata funzionalmente dall'utente; download Android da verificare
+- EVO-002 API: fase 1 implementata, validazione e paginazione UI pendenti
+- EVO-003 cache e archiviazione
+- EVO-004 sicurezza
+- EVO-005 backup
+- EVO-006 modularizzazione
+- EVO-007 database relazionale
+- EVO-008 monitoraggio
+- EVO-009 magazzino
+- EVO-010 produzione e stampanti
+- EVO-011 statistiche
