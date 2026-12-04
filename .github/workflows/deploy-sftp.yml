@@ -1,0 +1,71 @@
+name: Deploy backend via SFTP
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-sftp-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Upload tracked files
+        shell: bash
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.SFTP_PORT }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PRIVATE_KEY: ${{ secrets.SFTP_PRIVATE_KEY }}
+          SFTP_KNOWN_HOSTS: ${{ secrets.SFTP_KNOWN_HOSTS }}
+          SFTP_REMOTE_DIR: ${{ secrets.SFTP_REMOTE_DIR }}
+        run: |
+          set -euo pipefail
+          for name in SFTP_HOST SFTP_USER SFTP_PRIVATE_KEY SFTP_KNOWN_HOSTS SFTP_REMOTE_DIR; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing repository secret: $name"
+              exit 1
+            fi
+          done
+
+          umask 077
+          deploy_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$deploy_dir"' EXIT
+          printf '%s\n' "$SFTP_PRIVATE_KEY" > "$deploy_dir/key"
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$deploy_dir/known_hosts"
+          mkdir "$deploy_dir/source"
+          git archive --format=tar HEAD | tar -xf - -C "$deploy_dir/source"
+
+          cd "$deploy_dir/source"
+          python3 - <<'PY' > "$deploy_dir/batch"
+          import os
+          import re
+          from pathlib import Path
+
+          def quote(value):
+              if not re.fullmatch(r"[a-zA-Z0-9._/ -]+", value):
+                  raise SystemExit("Unsupported character in an SFTP path")
+              return f'"{value}"'
+
+          print("cd " + quote(os.environ["SFTP_REMOTE_DIR"]))
+          for path in sorted(Path(".").iterdir()):
+              if path.name == ".github":
+                  continue
+              operation = "put -R " if path.is_dir() else "put "
+              print(operation + quote("./" + path.name))
+          PY
+
+          sftp -b "$deploy_dir/batch" -P "${SFTP_PORT:-22}" \
+            -i "$deploy_dir/key" -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$deploy_dir/known_hosts" \
+            -o ConnectTimeout=20 -o "User=$SFTP_USER" -- "$SFTP_HOST"
