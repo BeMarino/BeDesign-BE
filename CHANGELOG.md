@@ -1,3 +1,6 @@
+## 3.6.12
+- Le etichette PosteDeliveryBusiness si ingrandiscono quando il quadrante adiacente è libero, conservando proporzioni e spazio per il riepilogo.
+
 ## 3.6.11
 - Nuovo ordine: schede di peso per bobina con bordi colorati, totale assegnato e campi dell’articolo raggruppati.
 

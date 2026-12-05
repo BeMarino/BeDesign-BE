@@ -30,13 +30,44 @@ class LayoutTest(unittest.TestCase):
     p=doc.new_page(width=595,height=842);p.draw_rect(fitz.Rect(280,40,590,320));p.insert_text((300,100),'PosteDeliveryBusiness');doc.save(src)
    sizes=[]
    for names in [[],['Vaso Monstera','Wall art']]:
-    mod.layout(dict(items=[dict(path=str(src),slot=0,names=names)],margin=5,crop=True,rotate=True,guides=False),out)
+    mod.layout(dict(items=[dict(path=str(src),slot=0,names=names),dict(path=str(src),slot=1)],margin=5,crop=True,rotate=True,guides=False),out)
     with fitz.open(out) as doc:
      p=doc[0];r=p.search_for('PosteDeliveryBusiness')[0];sizes.append((r.width,r.height))
      if names:
       self.assertGreater(p.search_for(names[0])[0].y0,r.y1)
    self.assertAlmostEqual(sizes[0][0],sizes[1][0],places=2)
    self.assertAlmostEqual(sizes[0][1],sizes[1][1],places=2)
+ def test_poste_grows_only_into_unoccupied_adjacent_quadrant(self):
+  with tempfile.TemporaryDirectory() as d:
+   src=pathlib.Path(d)/'source.pdf'; out=pathlib.Path(d)/'output.pdf'
+   with fitz.open() as doc:
+    p=doc.new_page(width=595,height=842)
+    p.draw_rect(fitz.Rect(280,40,570,350),color=(0,0,0))
+    p.insert_text((300,100),'PosteDeliveryBusiness')
+    doc.save(src)
+   def measure(slot,neighbor):
+    items=[dict(path=str(src),slot=slot,names=['Riepilogo ordine'])]
+    if neighbor:items.append(dict(path=str(src),slot=slot^1))
+    mod.layout(dict(items=items,margin=5,crop=True,rotate=True,guides=True),out)
+    with fitz.open(out) as doc:
+     page=doc[0]; summary=page.search_for('Riepilogo ordine')[0]
+     glyph=next(r for r in page.search_for('PosteDeliveryBusiness') if
+       not neighbor or (r.x0>=page.rect.width/2)==bool(slot%2))
+     self.assertLess(glyph.y1,summary.y0)
+     self.assertLess(summary.y1,page.rect.height/2)
+     if not neighbor:
+      center=page.rect.width/2
+      for drawing in page.get_drawings():
+       if drawing['color'] and all(abs(component-.7)<.001 for component in drawing['color']):
+        r=drawing['rect']
+        self.assertFalse(abs(r.x0-center)<.01 and abs(r.x1-center)<.01 and r.y0<page.rect.height/2-.01)
+
+     return glyph.width,glyph.height,summary.y0
+   for slot in (0,1):
+    expanded=measure(slot,False); original=measure(slot,True)
+    self.assertGreater(expanded[0],original[0])
+    self.assertGreater(expanded[2],original[2])
+    self.assertAlmostEqual(expanded[0]/expanded[1],original[0]/original[1],places=2)
  def test_blank(self):
   with fitz.open() as doc:
    p=doc.new_page();self.assertEqual(mod.content_rect(p),p.rect)

@@ -1,5 +1,4 @@
 import sys,json,fitz,re
-from pathlib import Path
 
 def content_rect(page, margin_mm=3):
     # Render only for detection; retain original PDF objects for output.
@@ -18,7 +17,9 @@ def content_rect(page, margin_mm=3):
 
 def layout(spec, dest):
     out=fitz.open(); mm=72/25.4; w,h=210*mm,297*mm
-    for _ in range(max(x['slot'] for x in spec['items'])//4+1): out.new_page(width=w,height=h)
+    occupied={item['slot'] for item in spec['items']}
+    wide_rows=set()
+    for _ in range(max(occupied)//4+1): out.new_page(width=w,height=h)
     for item in spec['items']:
         slot=item['slot']; page=out[slot//4]; q=slot%4; m=spec['margin']*mm
         rect=fitz.Rect((q%2)*w/2+m,(q//2)*h/2+m,(q%2+1)*w/2-m,(q//2+1)*h/2-m)
@@ -54,16 +55,35 @@ def layout(spec, dest):
             if p.rotation:
                 p.remove_rotation() if hasattr(p, 'remove_rotation') else p.set_rotation(0)
             clip=p.rect
-            if item.get('crop',spec.get('crop',True)):
+            crop=item.get('crop',spec.get('crop',True))
+            if crop:
                 clip=content_rect(p,spec.get('cropMargin',3))
             rotation,scale,cw,ch=placement(rect,clip)
             target=rect
+            marker=re.sub(r'[^a-z0-9]','',p.get_text().lower())
+            poste='postedeliverybusiness' in marker or 'postedeliverybusiness' in re.sub(r'[^a-z0-9]','',item.get('sourceName','').lower())
+            if poste and crop and (slot ^ 1) not in occupied:
+                # The free column can supply width to grow the label vertically
+                # without crossing the halfway cut or distorting any barcode.
+                lines=wrap(rect.width)
+                reservation=len(lines)*leading+3+gap if lines else 0
+                visible_width,visible_height=(clip.height,clip.width) if rotation else (clip.width,clip.height)
+                expanded_scale=min((w-2*m)/visible_width,(rect.height-reservation)/visible_height)
+                if expanded_scale>scale:
+                    width,height=visible_width*expanded_scale,visible_height*expanded_scale
+                    left=rect.x1-width if q%2 else rect.x0
+                    target=fitz.Rect(left,rect.y0,left+width,rect.y0+height)
+                    page.show_pdf_page(target,src,0,clip=clip,rotate=rotation)
+                    if target.x0<w/2<target.x1:
+                        wide_rows.add((slot//4,q//2))
+                    if lines:
+                        write_names(fitz.Rect(rect.x0,target.y1+gap,rect.x1,rect.y1),lines)
+                    continue
             if names:
-                marker=re.sub(r'[^a-z0-9]','',p.get_text().lower())
                 # Image-only carrier logos cannot be matched by text. A strongly
                 # cropped page is a conservative geometric fallback.
                 sparse=(0.08 < clip.get_area() / p.rect.get_area() < 0.45 and 0.65 < clip.width / clip.height < 1.6)
-                reuse='postedeliverybusiness' in marker or sparse
+                reuse=poste or sparse
                 lines=wrap(rect.width); height=len(lines)*leading+3
                 if reuse and rect.height-ch>=height+gap:
                     target=fitz.Rect(rect.x0,rect.y0,rect.x1,rect.y0+ch)
@@ -84,7 +104,10 @@ def layout(spec, dest):
                     rotation,scale,cw,ch=placement(target,clip)
             page.show_pdf_page(target,src,0,clip=clip,rotate=rotation)
     if spec['guides']:
-        for p in out:
-            p.draw_line((w/2,0),(w/2,h),color=(.7,.7,.7),width=.4); p.draw_line((0,h/2),(w,h/2),color=(.7,.7,.7),width=.4)
+        for index,p in enumerate(out):
+            for row in (0,1):
+                if (index,row) not in wide_rows:
+                    p.draw_line((w/2,row*h/2),(w/2,(row+1)*h/2),color=(.7,.7,.7),width=.4)
+            p.draw_line((0,h/2),(w,h/2),color=(.7,.7,.7),width=.4)
     out.save(dest)
 if __name__=='__main__': layout(json.load(sys.stdin),sys.argv[1])
