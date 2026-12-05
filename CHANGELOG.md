@@ -1,3 +1,6 @@
+## 3.6.11
+- Nuovo ordine: schede di peso per bobina con bordi colorati, totale assegnato e campi dell’articolo raggruppati.
+
 ## 3.6.10
 - Il web permette di creare e selezionare una bobina senza abbandonare la bozza dell’ordine.
 
