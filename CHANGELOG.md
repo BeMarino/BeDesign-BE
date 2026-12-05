@@ -1,3 +1,6 @@
+## 3.6.4
+- Statistiche web: schede KPI con icone e colori, tabelle leggibili con colonne numeriche allineate e confronto tra periodi più chiaro.
+
 ## 3.6.3
 - Dashboard con 15 grafici, filtri incrociati multiselezione e dati comuni a web e Android.
 - Statistiche in fuso Europe/Rome, confronto tra periodi, costi registrati, incassi e ripartizione degli importi tra le righe.

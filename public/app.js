@@ -316,8 +316,37 @@ function statsRange(period){
  const first=statsDate(period.from),last=statsDate(period.to);
  return first===last?first:first+' – '+last;
 }
-function statsTable(headers,rows){
- return `<div class="table-scroll" style="overflow-x:auto"><table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(cell=>`<td>${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const statsKpiIcons={
+ revenue:'<path d="M3 19h18M5 15l4-4 4 2 6-7m-5 0h5v5"/>',
+ paid:'<path d="M20 8H5a2 2 0 0 1 0-4h13v4M3 6v12a2 2 0 0 0 2 2h15V8m0 4h-5a2 2 0 0 0 0 4h5"/>',
+ cost:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zm3 5h6m-6 4h6"/>',
+ profit:'<path d="M4 20h16M6 16v-4m6 4V8m6 8V4"/>',
+ margin:'<path d="M5 19 19 5"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>',
+ orders:'<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 10h6m-6 5h6"/>',
+ units:'<path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10M7 5l9 4"/>',
+ average:'<path d="M3 11h18l-2 8H5zm4 0 4-7m6 7-4-7m-4 10v2m6-2v2"/>',
+ grams:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6m8 7-5-3m-11 3 5-3"/>',
+};
+function statsKpi(icon,theme,label,value){
+ return `<article class="stats-kpi stats-tone-${theme}"><span class="stats-kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${statsKpiIcons[icon]}</svg></span>
+ <div><h3>${esc(label)}</h3><strong>${esc(value)}</strong></div></article>`;
+}
+function statsTable(title,headers,rows,kind){
+ const header=(entry,index)=>{
+  const [label,detail]=Array.isArray(entry)?entry:[entry];
+  return `<th scope="col"${index===1&&kind==='comparison'?' class="stats-current"':''}>${esc(label)}${detail?`<small>${esc(detail)}</small>`:''}</th>`;
+ };
+ return `<div class="stats-table stats-table-${kind}" role="region" aria-label="${esc(title)}" tabindex="0">
+ <table><thead><tr>${headers.map(header).join('')}</tr></thead><tbody>${rows.map(([label,...cells])=>
+  `<tr><th scope="row">${esc(label)}</th>${cells.map((cell,index)=>{
+   const current=kind==='comparison'&&index===0?' class="stats-current"':'';
+   if(cell&&typeof cell==='object'){
+    const direction=cell.value>0?'up':cell.value<0?'down':'flat';
+    const arrow=direction==='up'?'↑':direction==='down'?'↓':'';
+    return `<td class="stats-trend-${direction}">${arrow?`<span aria-hidden="true">${arrow} </span>`:''}${esc(cell.text)}</td>`;
+   }
+   return `<td${current}>${esc(cell)}</td>`;
+  }).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function renderStatsResult(report){
  const m=report.metrics,previous=report.previousMetrics,comparison=report.comparison;
@@ -326,17 +355,24 @@ function renderStatsResult(report){
  const percentage=value=>value==null?'—':fmt(value)+'%';
  const format='Fatturato';
  const kpis=[
-  [format,euro(m.revenue)],['Incassato',euro(m.paid)],['Costo registrato',euro(m.cost)],
-  ['Guadagno sui costi registrati',euro(m.profit)],['Margine sui costi registrati',percentage(m.margin)],
-  ['Ordini',fmt(m.orders)],['Articoli',fmt(m.units)],['Valore medio ordine',euro(m.averageOrder)],
-  ['Filamento registrato',fmt(m.grams)+' g']
+  ['revenue','teal',format,euro(m.revenue)],['paid','teal','Incassato',euro(m.paid)],['cost','amber','Costo registrato',euro(m.cost)],
+  ['profit','green','Guadagno sui costi registrati',euro(m.profit)],['margin','green','Margine sui costi registrati',percentage(m.margin)],
+  ['average','teal','Valore medio ordine',euro(m.averageOrder)],['orders','violet','Ordini',fmt(m.orders)],['units','violet','Articoli',fmt(m.units)],
+  ['grams','blue','Filamento registrato',fmt(m.grams)+' g']
  ];
  const comparisonRows=[
   ['revenue',format,euro],['paid','Incassato',euro],['cost','Costo registrato',euro],['profit','Guadagno',euro],
   ['orders','Ordini',fmt],['units','Articoli',fmt],['grams','Filamento (g)',fmt]
- ].map(([key,label,display])=>[label,display(m[key]),display(previous[key]),display(comparison[key].delta),percentage(comparison[key].percent)]);
- const ranking=(title,rows)=>`<section><h3>${title}</h3>${rows.length?statsTable(['Nome','Articoli','Fatturato attribuito','Costi registrati'],
-  rows.slice(0,20).map(row=>[row.label,fmt(row.units),euro(row.revenue),euro(row.cost)])):'<p>Nessun risultato.</p>'}</section>`;
+ ].map(([key,label,display])=>{
+  const {delta,percent}=comparison[key];
+  return [label,display(m[key]),display(previous[key]),
+   {text:(delta>0?'+':'')+display(delta),value:delta},
+   {text:(percent>0?'+':'')+percentage(percent),value:percent}];
+ });
+ const comparisonTitle='Confronto tra periodi';
+ const trendTitle='Andamento per '+statsGroups[report.groupBy].toLowerCase();
+ const ranking=(title,label,rows)=>`<section class="stats-data-card"><h3>${esc(title)}</h3>${rows.length?statsTable(title,[label,'Articoli','Fatturato attribuito','Costi registrati'],
+  rows.slice(0,20).map(row=>[row.label,fmt(row.units),euro(row.revenue),euro(row.cost)]),'ranking'):'<p>Nessun risultato.</p>'}</section>`;
  const notes=[
   m.missingRevenueOrders?`${m.missingRevenueOrders} ordini senza valore di vendita attendibile.`:'',
   m.missingPaidOrders?`${m.missingPaidOrders} ordini senza incasso registrato.`:'',
@@ -349,12 +385,12 @@ function renderStatsResult(report){
  ].filter(Boolean);
  return `<p>${esc(statsRange(report.period))} · Data ordine · ${esc(report.timeZone)}</p>
  ${m.orders===0?'<p>Nessun ordine nel periodo selezionato.</p>':''}
- <div class="grid">${kpis.map(([label,value])=>`<article class="stats-kpi"><small>${label}</small><h3>${esc(value)}</h3></article>`).join('')}</div>
- ${notes.length?`<ul>${notes.map(note=>`<li>${esc(note)}</li>`).join('')}</ul>`:''}
- <section><h3>Confronto con ${esc(statsRange(report.previousPeriod))}</h3>${statsTable(['Indicatore','Periodo','Precedente','Differenza','Variazione'],comparisonRows)}</section>
- <section><h3>Andamento per ${esc(statsGroups[report.groupBy].toLowerCase())}</h3>${statsTable(['Periodo','Ordini','Articoli',format,'Costi registrati','Guadagno'],
-  report.series.map(row=>[statsRange(row),fmt(row.orders),fmt(row.units),euro(row.revenue),euro(row.cost),euro(row.profit)]))}</section>
- ${ranking('Prodotti più venduti',report.products)}${ranking('Vendite per categoria',report.categories)}
+ <div class="stats-kpi-grid">${kpis.map(kpi=>statsKpi(...kpi)).join('')}</div>
+ ${notes.length?`<ul class="stats-notes">${notes.map(note=>`<li>${esc(note)}</li>`).join('')}</ul>`:''}
+ <section class="stats-data-card"><h3>${comparisonTitle}</h3>${statsTable(comparisonTitle,['Indicatore',['Periodo selezionato',statsRange(report.period)],['Periodo precedente',statsRange(report.previousPeriod)],'Differenza','Variazione'],comparisonRows,'comparison')}</section>
+ <section class="stats-data-card"><h3>${esc(trendTitle)}</h3>${statsTable(trendTitle,['Periodo','Ordini','Articoli',format,'Costi registrati','Guadagno'],
+  report.series.map(row=>[statsRange(row),fmt(row.orders),fmt(row.units),euro(row.revenue),euro(row.cost),euro(row.profit)]),'trend')}</section>
+ <div class="stats-ranking-grid">${ranking('Prodotti più venduti','Prodotto',report.products)}${ranking('Vendite per categoria','Categoria',report.categories)}</div>
  <h2>Grafici</h2>${globalThis.statsGraphics.render(report.charts??[])}`;
 }
 function renderStats(view){
