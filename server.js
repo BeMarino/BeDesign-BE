@@ -3,6 +3,7 @@ const orderCodes=require('./order-codes');
 const pricing=require('./pricing');
 const catalog=require('./catalog');
 const variants=require('./variants');
+const filamentStock=require('./filament-stock');
 const express=require('express'),fs=require('fs'),path=require('path'),{DatabaseSync}=require('node:sqlite');
 const app=express(),root=process.env.DATA_DIR||'/data',backupDir=process.env.BACKUP_DIR||'/share/bedesign_orders_backup';
 const stlDir=path.join(root,'stl'),backupStl=path.join(backupDir,'stl'),backupFile=path.join(backupDir,'state.json');
@@ -82,7 +83,9 @@ app.put('/api/state',serial(async(q,r)=>{const {data,revision}=q.body;if(!full(q
  catalog.applyProducts(data,before);
  variants.applyCatalogChanges(data,before);
  variants.applyOrderSnapshots(data,before);
- }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));await put(data,revision+1);void haNotify(data.orders.filter(o=>!before.orders.some(b=>b.id===o.id)));void haNotify(before.orders.filter(o=>!data.orders.some(b=>b.id===o.id)),true);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json({revision:revision+1,backupOk})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}}));
+ filamentStock.preserve(data,before);
+ filamentStock.debit(data,before);
+ }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));await put(data,revision+1);void haNotify(data.orders.filter(o=>!before.orders.some(b=>b.id===o.id)));void haNotify(before.orders.filter(o=>!data.orders.some(b=>b.id===o.id)),true);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[],JSON.stringify(before.colors)!==JSON.stringify(data.colors)?['colors']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json({revision:revision+1,backupOk})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}}));
 // Record-level optimistic mutations, serialized with legacy writers.
 app.post('/api/changes',serial(async(q,r)=>{
  if(!full(q))return r.sendStatus(403);
@@ -93,7 +96,9 @@ app.post('/api/changes',serial(async(q,r)=>{
  catalog.applyProducts(data,before);
  variants.applyCatalogChanges(data,before);
  variants.applyOrderSnapshots(data,before);
- }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));await put(data,revision+1);void haNotify(data.orders.filter(o=>!before.orders.some(b=>b.id===o.id)));void haNotify(before.orders.filter(o=>!data.orders.some(b=>b.id===o.id)),true);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json(q.body.sync===true?{...readSync.sync(get(),true,q.body.token),backupOk}:{revision:revision+1,backupOk,data})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}
+ filamentStock.preserve(data,before);
+ filamentStock.debit(data,before);
+ }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));await put(data,revision+1);void haNotify(data.orders.filter(o=>!before.orders.some(b=>b.id===o.id)));void haNotify(before.orders.filter(o=>!data.orders.some(b=>b.id===o.id)),true);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[],JSON.stringify(before.colors)!==JSON.stringify(data.colors)?['colors']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json(q.body.sync===true?{...readSync.sync(get(),true,q.body.token),backupOk}:{revision:revision+1,backupOk,data})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}
 }));
 app.post('/api/orders/cancellation',serial(async(q,r)=>{if(!full(q))return r.sendStatus(403);const {order,revision,restore,notes}=q.body;const row=get();if(row.revision!==revision)return r.sendStatus(409);const d=JSON.parse(row.body),o=d.orders.find(x=>x.id===order);if(!o)return r.sendStatus(404);if(restore===true){if(!o.cancellation)return r.sendStatus(400);o.status=o.cancellation.previousStatus||orderStatus.statuses[0];delete o.cancellation;}else{if(o.cancellation||typeof notes!=='string'||notes.length>4000)return r.sendStatus(400);o.cancellation={notes:notes.trim(),date:new Date().toISOString(),previousStatus:o.status};o.status='Annullato';}await put(d,row.revision+1);q.audit((restore?'Ripristino':'Annullamento')+' ordine '+order);r.json({ok:true});}));
 app.post('/api/status',serial(async(q,r)=>{if(q.actor.role!=='operator'&&!full(q))return r.sendStatus(403);const {order,status,revision,all}=q.body;const s=get();if(s.revision!==revision)return r.sendStatus(409);const d=JSON.parse(s.body),o=d.orders.find(o=>o.id===order);if(!o||o.cancellation||all!==true||!orderStatus.statuses.includes(status))return r.sendStatus(400);if(status==='Annullato')o.cancellation={notes:'',date:new Date().toISOString(),previousStatus:o.status};o.status=status;await put(d,revision+1);q.audit('Stato ordine '+order+' → '+status);r.json({ok:true})}));
@@ -138,6 +143,21 @@ async function saveCatalogRecord(q,r,row,data,label,record,status){
 
 app.post('/api/v2/canonicalColors',admin,serial(updateCanonicalColor));
 app.patch('/api/v2/canonicalColors/:id',admin,serial(updateCanonicalColor));
+app.post('/api/v2/filaments/:id/stock',serial(async(q,r)=>{
+ if(!full(q))return r.sendStatus(403);
+ const row=get();
+ if(q.body?.revision!==row.revision)return r.sendStatus(409);
+ const data=JSON.parse(row.body),spool=data.colors.find(color=>color.id===q.params.id);
+ if(!spool)return r.sendStatus(404);
+ try{filamentStock.adjust(spool,q.body.action,q.body.kilos);}
+ catch(e){return r.status(400).json({error:e.message});}
+ if(JSON.stringify(data)===row.body)return r.json({record:spool,revision:row.revision});
+ await put(data,row.revision+1);
+ const backupOk=automatic(['colors']);
+ q.audit('Giacenza filamento '+spool.id+' ('+q.body.action+')');
+ r.json({record:spool,revision:row.revision+1,backupOk});
+}));
+
 app.post('/api/v2/variants',serial(async(q,r)=>{
  if(!full(q))return r.sendStatus(403);
  const row=get(),data=JSON.parse(row.body);

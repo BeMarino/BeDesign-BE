@@ -1,3 +1,6 @@
+## 3.6.5
+- Giacenze delle bobine, ricarica in kg e scalatura dei grammi al salvataggio degli ordini.
+
 ## 3.6.4
 - Statistiche web: schede KPI con icone e colori, tabelle leggibili con colonne numeriche allineate e confronto tra periodi più chiaro.
 

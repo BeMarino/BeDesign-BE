@@ -107,3 +107,5 @@
 @media(max-width:1050px){.stats-ranking-grid{grid-template-columns:1fr}}
 @media(max-width:640px){.stats-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats-kpi{padding:10px;gap:.5rem}.stats-kpi-icon{width:1.9rem;height:1.9rem}.stats-kpi-icon svg{width:1.15rem;height:1.15rem}.stats-table th,.stats-table td{padding:.6rem .65rem}}
 @media(max-width:360px){.stats-kpi{flex-direction:column}}
+.spool-stock{display:inline-block;border:1px solid var(--border);border-radius:1rem;padding:.2rem .55rem;margin:.25rem;color:var(--accent);font-weight:650}
+.spool-stock.spool-empty{color:var(--ink);background:var(--bg)}
