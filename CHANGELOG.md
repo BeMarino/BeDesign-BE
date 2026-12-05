@@ -1,3 +1,9 @@
+## 3.6.0
+- EVO-015: categorie amministrabili, ID modello progressivi, date lato server e archiviazione con conservazione dello storico.
+- Filtri, ordinamento, riclassificazione multipla e selezione categoria nella creazione rapida web.
+- Migrazione con copia dello stato precedente e sincronizzazione incrementale delle categorie.
+- Il ripristino manuale dal browser delle categorie e dei contatori resta da completare.
+
 ## 3.5.7
 - Stampa: ricerca etichette, disposizione visuale, scambio quadranti, opzioni avanzate richiudibili.
 
