@@ -39,6 +39,7 @@ let url,printing=false;d.addEventListener('close',()=>{if(url)URL.revokeObjectUR
   buttons:[['cancel','Annulla'],['preview','Anteprima PDF'],['print','Stampa',true]]});
  if(choice==='print'){
   await labelRequest('print',body);
+  d.close();
   await printMessage({title:'Invio riuscito',message:'Etichette inviate alla stampante.',buttons:[['close','Chiudi',true]]});
   return;
  }

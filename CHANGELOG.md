@@ -1,3 +1,6 @@
+## 3.6.8
+- Il pannello di stampa si chiude dopo l’invio delle etichette alla stampante.
+
 ## 3.6.7
 - Barra della giacenza con soglia da 1 kg ed eccedenza evidenziata.
 - Ricerca e creazione rapida delle categorie dal prodotto e dialoghi di stampa integrati nel tema.
