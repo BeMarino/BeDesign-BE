@@ -1,3 +1,7 @@
+## 3.6.7
+- Barra della giacenza con soglia da 1 kg ed eccedenza evidenziata.
+- Ricerca e creazione rapida delle categorie dal prodotto e dialoghi di stampa integrati nel tema.
+
 ## 3.6.6
 - Finitura dei filamenti e giacenza iniziale per bobina, anche in creazione multipla.
 
