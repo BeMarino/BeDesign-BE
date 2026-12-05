@@ -132,3 +132,9 @@
 .print-message h2{margin-bottom:.5rem;font-size:1.15rem}
 .print-message p{margin:0 0 1.15rem;color:var(--muted)}
 .print-message-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.45rem}
+button.status-badge-editable{cursor:pointer;border:1px solid color-mix(in srgb,var(--status) 60%,var(--border));font:inherit;font-weight:650}
+button.status-badge-editable:hover{border-color:var(--status);filter:brightness(1.12)}
+.order-status-dialog{width:min(calc(100vw - 2rem),27rem);border:1px solid var(--border);border-radius:1rem;padding:1.2rem;background:var(--surface);color:var(--ink)}
+.order-status-dialog::backdrop{background:#0007}
+.order-status-options{display:grid;gap:.45rem;margin-bottom:1rem}
+.order-status-options button{display:flex;justify-content:space-between;align-items:center;text-align:left}

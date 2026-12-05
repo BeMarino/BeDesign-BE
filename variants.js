@@ -78,9 +78,42 @@ function createVariant(data,{productId,parts}){
   return {variant,created:true};
 }
 
+function colorHex(value){
+  if(typeof value!=='string')return null;
+  const hex=value.trim().toUpperCase();
+  if(/^#[0-9A-F]{6}$/.test(hex))return hex;
+  if(/^#[0-9A-F]{3}$/.test(hex))return '#'+[...hex.slice(1)].map(char=>char+char).join('');
+  return null;
+}
+
+function linkFilamentColors(data,previousColors=data.colors){
+  const previous=new Map(previousColors.map(filament=>[filament.id,filament]));
+  const ids=new Set(data.canonicalColors.map(color=>color.id));
+  const byHex=new Map();
+  for(const color of data.canonicalColors){
+    const hex=colorHex(color.hex);
+    if(hex&&!byHex.has(hex))byHex.set(hex,color);
+  }
+  for(const filament of data.colors){
+    const old=previous.get(filament.id);
+    const hex=colorHex(filament.hex);
+    if(old&&ids.has(old.canonicalColorId)&&hex===colorHex(old.hex)){
+      filament.canonicalColorId=old.canonicalColorId;
+      continue;
+    }
+    if(!hex){delete filament.canonicalColorId;continue;}
+    let color=byHex.get(hex);
+    if(!color){
+      const name=(typeof filament.name==='string'?filament.name.trim().slice(0,100):'')||hex;
+      color=upsertColor(data,null,{name,hex});
+      byHex.set(hex,color);
+    }
+    filament.canonicalColorId=color.id;
+  }
+}
+
 function applyCatalogChanges(data,before){
-  data.canonicalColors=before.canonicalColors;
-  const colorIds=new Set(before.canonicalColors.map(color=>color.id));
+  data.canonicalColors=[...before.canonicalColors];
   const oldFilaments=new Map(before.colors.map(color=>[color.id,color]));
   for(const filament of data.colors){
     const previous=oldFilaments.get(filament.id);
@@ -89,14 +122,8 @@ function applyCatalogChanges(data,before){
       if(typeof filament.finish!=='string'||filament.finish.trim().length>40)throw Error('Finitura non valida');
       filament.finish=filament.finish.trim()||null;
     }
-    if(!Object.hasOwn(filament,'canonicalColorId')){
-      if(Object.hasOwn(previous??{},'canonicalColorId')) filament.canonicalColorId=previous.canonicalColorId;
-      continue;
-    }
-    if(filament.canonicalColorId!==null&&!colorIds.has(filament.canonicalColorId)){
-      throw Error('Colore canonico non trovato');
-    }
   }
+  linkFilamentColors(data,before.colors);
   const models=new Map(data.products.map(product=>[product.id,product]));
   const owners=ownersOfSkus(before.variants);
   data.variants=before.variants.map(variant=>{
@@ -189,4 +216,4 @@ function applyOrderSnapshots(data,before){
   }
 }
 
-module.exports={initialize,upsertColor,createVariant,applyCatalogChanges,applyOrderSnapshots};
+module.exports={initialize,upsertColor,linkFilamentColors,createVariant,applyCatalogChanges,applyOrderSnapshots};

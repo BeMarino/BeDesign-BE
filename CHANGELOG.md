@@ -1,3 +1,7 @@
+## 3.6.9
+- Cambio stato direttamente dalla tag dell’ordine.
+- Colori delle SKU associati automaticamente dal colore HEX delle bobine, conservando gli ID storici.
+
 ## 3.6.8
 - Il pannello di stampa si chiude dopo l’invio delle etichette alla stampante.
 

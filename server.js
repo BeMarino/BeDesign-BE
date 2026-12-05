@@ -39,6 +39,7 @@ if(settings.enabled)photos.restore();
 const initial=get();
 const original=JSON.parse(initial.body);
 const migrated=variants.initialize(catalog.migrate(JSON.parse(initial.body)));
+variants.linkFilamentColors(migrated);
 if(!require('node:util').isDeepStrictEqual(original,migrated)){
  const rollback=path.join(root,'catalog-before-migration-r'+initial.revision+'.json');
  if(!fs.existsSync(rollback)) atomic(rollback,JSON.stringify(initial));
