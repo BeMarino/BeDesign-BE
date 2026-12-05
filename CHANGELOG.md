@@ -1,3 +1,9 @@
+## 3.6.3
+- Dashboard con 15 grafici, filtri incrociati multiselezione e dati comuni a web e Android.
+- Statistiche in fuso Europe/Rome, confronto tra periodi, costi registrati, incassi e ripartizione degli importi tra le righe.
+- Colori canonici, SKU generate dal server, alias dopo riclassificazione e SKU storiche conservate negli ordini.
+- Ripristino manuale dal browser delle categorie e dei contatori ancora da completare.
+
 ## 3.6.0
 - EVO-015: categorie amministrabili, ID modello progressivi, date lato server e archiviazione con conservazione dello storico.
 - Filtri, ordinamento, riclassificazione multipla e selezione categoria nella creazione rapida web.

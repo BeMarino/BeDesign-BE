@@ -2,6 +2,7 @@ const orderStatus=require('./order-status');
 const orderCodes=require('./order-codes');
 const pricing=require('./pricing');
 const catalog=require('./catalog');
+const variants=require('./variants');
 const express=require('express'),fs=require('fs'),path=require('path'),{DatabaseSync}=require('node:sqlite');
 const app=express(),root=process.env.DATA_DIR||'/data',backupDir=process.env.BACKUP_DIR||'/share/bedesign_orders_backup';
 const stlDir=path.join(root,'stl'),backupStl=path.join(backupDir,'stl'),backupFile=path.join(backupDir,'state.json');
@@ -22,11 +23,11 @@ let settings=fs.existsSync(settingsFile)?JSON.parse(fs.readFileSync(settingsFile
 function syncStl(from,to){for(const name of fs.readdirSync(from)){if(!/^[a-z0-9]+\.(stl|3mf)$/.test(name))continue;const dest=path.join(to,name);if(!fs.existsSync(dest))atomic(dest,fs.readFileSync(path.join(from,name)))}}
 // Credentials never enter the shared directory. Protected local copy is included in HA add-on backups.
 const authBackup=path.join(root,'auth-backup.json');
-function snapshot(){const row=get(),data=JSON.parse(row.body),selected={};for(const k of ['products','colors','orders'])if(settings.include[k])selected[k]=data[k];selected.orderSequences=data.orderSequences||{};selected.categories=data.categories;selected.catalogCounters=data.catalogCounters;if(settings.include.products||settings.include.orders)photos.backup();if(settings.include.models)syncStl(stlDir,backupStl);if(settings.include.orders)syncShipping(shippingDir,backupShipping);if(settings.include.users&&fs.existsSync(path.join(root,'auth.json'))){const tmp=authBackup+'.tmp';fs.writeFileSync(tmp,fs.readFileSync(path.join(root,'auth.json')),{mode:0o600});fs.chmodSync(tmp,0o600);fs.renameSync(tmp,authBackup)}atomic(backupFile,JSON.stringify({data:selected,revision:row.revision,savedAt:new Date().toISOString(),included:settings.include}));}
+function snapshot(){const row=get(),data=JSON.parse(row.body),selected={};for(const k of ['products','colors','orders'])if(settings.include[k])selected[k]=data[k];selected.orderSequences=data.orderSequences||{};selected.categories=data.categories;selected.catalogCounters=data.catalogCounters;selected.canonicalColors=data.canonicalColors;selected.variants=data.variants;if(settings.include.products||settings.include.orders)photos.backup();if(settings.include.models)syncStl(stlDir,backupStl);if(settings.include.orders)syncShipping(shippingDir,backupShipping);if(settings.include.users&&fs.existsSync(path.join(root,'auth.json'))){const tmp=authBackup+'.tmp';fs.writeFileSync(tmp,fs.readFileSync(path.join(root,'auth.json')),{mode:0o600});fs.chmodSync(tmp,0o600);fs.renameSync(tmp,authBackup)}atomic(backupFile,JSON.stringify({data:selected,revision:row.revision,savedAt:new Date().toISOString(),included:settings.include}));}
 function automatic(events){if(settings.enabled&&events.some(k=>settings.onCreate[k]))try{snapshot()}catch(e){console.error('Backup automatico fallito:',e);return false}return true}
 let current=get();
 // Restore only when the live database is absent; an older selective snapshot must never overwrite live data.
-if(!current){photos.restore();let d={products:[],colors:[],orders:[]},rev=0;if(settings.enabled&&fs.existsSync(backupFile)){const b=JSON.parse(fs.readFileSync(backupFile,'utf8'));if(!b.data||!Number.isSafeInteger(b.revision)||b.revision<0)throw Error('Backup non valido');for(const k of Object.keys(d))if(Array.isArray(b.data[k])&&settings.include[k])d[k]=b.data[k];d.orderSequences=b.data.orderSequences||{};d.categories=b.data.categories;d.catalogCounters=b.data.catalogCounters;rev=b.revision;if(settings.include.orders&&(!b.included||b.included.orders))syncShipping(backupShipping,shippingDir);if(settings.include.models&&(!b.included||b.included.models))syncStl(backupStl,stlDir)}put(d,rev)}
+if(!current){photos.restore();let d={products:[],colors:[],orders:[]},rev=0;if(settings.enabled&&fs.existsSync(backupFile)){const b=JSON.parse(fs.readFileSync(backupFile,'utf8'));if(!b.data||!Number.isSafeInteger(b.revision)||b.revision<0)throw Error('Backup non valido');for(const k of Object.keys(d))if(Array.isArray(b.data[k])&&settings.include[k])d[k]=b.data[k];d.orderSequences=b.data.orderSequences||{};d.categories=b.data.categories;d.catalogCounters=b.data.catalogCounters;d.canonicalColors=b.data.canonicalColors;d.variants=b.data.variants;rev=b.revision;if(settings.include.orders&&(!b.included||b.included.orders))syncShipping(backupShipping,shippingDir);if(settings.include.models&&(!b.included||b.included.models))syncStl(backupStl,stlDir)}put(d,rev)}
 if(settings.enabled&&settings.include.users&&!fs.existsSync(path.join(root,'auth.json'))&&fs.existsSync(authBackup)){fs.copyFileSync(authBackup,path.join(root,'auth.json'));fs.chmodSync(path.join(root,'auth.json'),0o600)}
 const haOptions=()=>{try{return JSON.parse(fs.readFileSync(path.join(root,'options.json'),'utf8'))}catch{return {}}};
 async function start(){
@@ -36,7 +37,7 @@ if(opts.db_enabled){if(!opts.db_password)throw Error('Password MariaDB mancante'
 if(settings.enabled)photos.restore();
 const initial=get();
 const original=JSON.parse(initial.body);
-const migrated=catalog.migrate(JSON.parse(initial.body));
+const migrated=variants.initialize(catalog.migrate(JSON.parse(initial.body)));
 if(!require('node:util').isDeepStrictEqual(original,migrated)){
  const rollback=path.join(root,'catalog-before-migration-r'+initial.revision+'.json');
  if(!fs.existsSync(rollback)) atomic(rollback,JSON.stringify(initial));
@@ -65,18 +66,34 @@ const readApi=require('./read-api'), readSync=readApi.create();
 app.get('/api/v2/events',(q,r)=>{require('./revision-events').stream(q,r,()=>get().revision);});
 app.get('/api/v2/revision',(q,r)=>{r.set('Cache-Control','no-store');r.json({revision:get().revision});});
 app.get('/api/v2/sync',(q,r)=>{r.set('Cache-Control','no-store');r.json(readSync.sync(get(),full(q),q.query.token));});
-app.get('/api/v2/catalog',(q,r)=>{if(!full(q))return r.sendStatus(403);const row=get(),d=readApi.project(row,true);r.set('Cache-Control','no-store');r.json({products:d.products,colors:d.colors,categories:d.categories,revision:row.revision});});
+app.get('/api/v2/catalog',(q,r)=>{if(!full(q))return r.sendStatus(403);const row=get(),d=readApi.project(row,true);r.set('Cache-Control','no-store');r.json({products:d.products,colors:d.colors,categories:d.categories,canonicalColors:d.canonicalColors,variants:d.variants,revision:row.revision});});
+app.get('/api/v2/stats',(q,r)=>{
+ if(!full(q))return r.sendStatus(403);
+ const row=get();
+ try{
+  const report=require('./stats').report(JSON.parse(row.body),q.query);
+  r.set('Cache-Control','no-store').json({...report,revision:row.revision});
+ }catch(e){r.status(400).json({error:e.message});}
+});
 app.get('/api/v2/:kind',(q,r)=>{const kind=q.params.kind==='filaments'?'colors':q.params.kind;if(!readApi.kinds.includes(kind))return r.sendStatus(404);if(kind!=='orders'&&!full(q))return r.sendStatus(403);const row=get();try{r.set('Cache-Control','no-store');r.json({...readApi.page(readApi.project(row,full(q)),kind,q.query),revision:row.revision});}catch(e){r.status(400).json({error:e.message});}});
 app.get('/api/v2/:kind/:id',(q,r)=>{const kind=q.params.kind==='filaments'?'colors':q.params.kind;if(!readApi.kinds.includes(kind))return r.sendStatus(404);if(kind!=='orders'&&!full(q))return r.sendStatus(403);const row=get(),item=readApi.project(row,full(q))[kind].find(x=>x.id===q.params.id);if(!item)return r.sendStatus(404);r.set('Cache-Control','no-store');r.json({item,revision:row.revision});});
 app.get('/api/state',(q,r)=>{const s=get();r.json({data:readApi.project(s,full(q)),revision:s.revision})});
-app.put('/api/state',serial(async(q,r)=>{const {data,revision}=q.body;if(!full(q))return r.sendStatus(403);if(!valid(data))return r.sendStatus(400);if(data.orders.some(o=>o.shipBy!=null&&(typeof o.shipBy!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(o.shipBy)||!Number.isFinite(Date.parse(o.shipBy))||new Date(o.shipBy).toISOString().slice(0,10)!==o.shipBy)))return r.status(400).send('Data spedizione non valida');try{photos.normalize(data)}catch(e){return r.status(400).send(e.message)};try{for(const o of data.orders){if(o.salePrice!=null&&!pricing.valid(o.salePrice))throw Error();pricing.normalize(o)}}catch{return r.status(400).send("Prezzo ordine non valido")}if(get().revision!==revision)return r.status(409).send('Dati modificati da un altro dispositivo. Ricarica.');const before=JSON.parse(get().body);try{catalog.applyProducts(data,before)}catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));await put(data,revision+1);void haNotify(data.orders.filter(o=>!before.orders.some(b=>b.id===o.id)));void haNotify(before.orders.filter(o=>!data.orders.some(b=>b.id===o.id)),true);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json({revision:revision+1,backupOk})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}}));
+app.put('/api/state',serial(async(q,r)=>{const {data,revision}=q.body;if(!full(q))return r.sendStatus(403);if(!valid(data))return r.sendStatus(400);if(data.orders.some(o=>o.shipBy!=null&&(typeof o.shipBy!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(o.shipBy)||!Number.isFinite(Date.parse(o.shipBy))||new Date(o.shipBy).toISOString().slice(0,10)!==o.shipBy)))return r.status(400).send('Data spedizione non valida');try{photos.normalize(data)}catch(e){return r.status(400).send(e.message)};try{for(const o of data.orders){if(o.salePrice!=null&&!pricing.valid(o.salePrice))throw Error();pricing.normalize(o)}}catch{return r.status(400).send("Prezzo ordine non valido")}if(get().revision!==revision)return r.status(409).send('Dati modificati da un altro dispositivo. Ricarica.');const before=JSON.parse(get().body);try{
+ catalog.applyProducts(data,before);
+ variants.applyCatalogChanges(data,before);
+ variants.applyOrderSnapshots(data,before);
+ }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));await put(data,revision+1);void haNotify(data.orders.filter(o=>!before.orders.some(b=>b.id===o.id)));void haNotify(before.orders.filter(o=>!data.orders.some(b=>b.id===o.id)),true);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json({revision:revision+1,backupOk})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}}));
 // Record-level optimistic mutations, serialized with legacy writers.
 app.post('/api/changes',serial(async(q,r)=>{
  if(!full(q))return r.sendStatus(403);
  const {changes}=q.body||{};let data,revision=get().revision;
  try{data=require('./changes').apply(JSON.parse(get().body),changes)}catch(e){return r.status(e.conflict?409:400).json({error:e.message})}
  if(!valid(data))return r.sendStatus(400);if(data.orders.some(o=>o.shipBy!=null&&(typeof o.shipBy!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(o.shipBy)||!Number.isFinite(Date.parse(o.shipBy))||new Date(o.shipBy).toISOString().slice(0,10)!==o.shipBy)))return r.status(400).send('Data spedizione non valida');try{photos.normalize(data)}catch(e){return r.status(400).send(e.message)};try{for(const o of data.orders){if(o.salePrice!=null&&!pricing.valid(o.salePrice))throw Error();pricing.normalize(o)}}catch{return r.status(400).send("Prezzo ordine non valido")}
- const before=JSON.parse(get().body);try{catalog.applyProducts(data,before)}catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));await put(data,revision+1);void haNotify(data.orders.filter(o=>!before.orders.some(b=>b.id===o.id)));void haNotify(before.orders.filter(o=>!data.orders.some(b=>b.id===o.id)),true);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json(q.body.sync===true?{...readSync.sync(get(),true,q.body.token),backupOk}:{revision:revision+1,backupOk,data})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}
+ const before=JSON.parse(get().body);try{
+ catalog.applyProducts(data,before);
+ variants.applyCatalogChanges(data,before);
+ variants.applyOrderSnapshots(data,before);
+ }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));await put(data,revision+1);void haNotify(data.orders.filter(o=>!before.orders.some(b=>b.id===o.id)));void haNotify(before.orders.filter(o=>!data.orders.some(b=>b.id===o.id)),true);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json(q.body.sync===true?{...readSync.sync(get(),true,q.body.token),backupOk}:{revision:revision+1,backupOk,data})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}
 }));
 app.post('/api/orders/cancellation',serial(async(q,r)=>{if(!full(q))return r.sendStatus(403);const {order,revision,restore,notes}=q.body;const row=get();if(row.revision!==revision)return r.sendStatus(409);const d=JSON.parse(row.body),o=d.orders.find(x=>x.id===order);if(!o)return r.sendStatus(404);if(restore===true){if(!o.cancellation)return r.sendStatus(400);o.status=o.cancellation.previousStatus||orderStatus.statuses[0];delete o.cancellation;}else{if(o.cancellation||typeof notes!=='string'||notes.length>4000)return r.sendStatus(400);o.cancellation={notes:notes.trim(),date:new Date().toISOString(),previousStatus:o.status};o.status='Annullato';}await put(d,row.revision+1);q.audit((restore?'Ripristino':'Annullamento')+' ordine '+order);r.json({ok:true});}));
 app.post('/api/status',serial(async(q,r)=>{if(q.actor.role!=='operator'&&!full(q))return r.sendStatus(403);const {order,status,revision,all}=q.body;const s=get();if(s.revision!==revision)return r.sendStatus(409);const d=JSON.parse(s.body),o=d.orders.find(o=>o.id===order);if(!o||o.cancellation||all!==true||!orderStatus.statuses.includes(status))return r.sendStatus(400);if(status==='Annullato')o.cancellation={notes:'',date:new Date().toISOString(),previousStatus:o.status};o.status=status;await put(d,revision+1);q.audit('Stato ordine '+order+' → '+status);r.json({ok:true})}));
@@ -100,6 +117,35 @@ function updateCategory(action){
 app.post('/api/v2/categories',admin,updateCategory('create'));
 app.patch('/api/v2/categories/:id',admin,updateCategory('update'));
 app.delete('/api/v2/categories/:id',admin,updateCategory('delete'));
+
+function updateCanonicalColor(q,r){
+ const row=get();
+ if(q.body?.revision!==row.revision)return r.sendStatus(409);
+ const data=JSON.parse(row.body);
+ let color;
+ try{color=variants.upsertColor(data,q.params.id,q.body);}
+ catch(e){return r.status(e.status||400).json({error:e.message});}
+ return saveCatalogRecord(q,r,row,data,'Colore canonico',color,q.params.id?200:201);
+}
+
+async function saveCatalogRecord(q,r,row,data,label,record,status){
+ if(JSON.stringify(data)===row.body)return r.json({record,revision:row.revision});
+ await put(data,row.revision+1);
+ const backupOk=automatic(['products']);
+ q.audit(label+' '+record.id);
+ r.status(status).json({record,revision:row.revision+1,backupOk});
+}
+
+app.post('/api/v2/canonicalColors',admin,serial(updateCanonicalColor));
+app.patch('/api/v2/canonicalColors/:id',admin,serial(updateCanonicalColor));
+app.post('/api/v2/variants',serial(async(q,r)=>{
+ if(!full(q))return r.sendStatus(403);
+ const row=get(),data=JSON.parse(row.body);
+ let result;
+ try{result=variants.createVariant(data,q.body??{});}
+ catch(e){return r.status(e.status||400).json({error:e.message});}
+ await saveCatalogRecord(q,r,row,data,'Variante',result.variant,result.created?201:200);
+}));
 const auditPhotos=require('./photo-audit'), photoDir=path.join(root,'photos'), photoHold=path.join(root,'photos-quarantine');
 function photoStates(){const states=[JSON.parse(get().body)];if(fs.existsSync(backupFile))states.push(JSON.parse(fs.readFileSync(backupFile,'utf8')));return states;}
 app.post('/api/photos-audit/quarantine',admin,serial(async(q,r)=>{try{const moved=auditPhotos.quarantine(photoDir,photoHold,photoStates(),q.body.names);q.audit('Foto in quarantena: '+moved.length);r.json({moved});}catch(e){r.status(400).send(e.message);}}));

@@ -39,7 +39,7 @@ function migrate(data){
     product.updatedAt=storedDate(product.updatedAt);
     product.archived=product.archived===true;
   }
-  data.catalogCounters={nextModelId,nextCategoryId};
+  data.catalogCounters={...data.catalogCounters,nextModelId,nextCategoryId};
   return data;
 }
 
