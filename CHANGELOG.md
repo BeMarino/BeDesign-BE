@@ -1,3 +1,6 @@
+## 3.6.6
+- Finitura dei filamenti e giacenza iniziale per bobina, anche in creazione multipla.
+
 ## 3.6.5
 - Giacenze delle bobine, ricarica in kg e scalatura dei grammi al salvataggio degli ordini.
 

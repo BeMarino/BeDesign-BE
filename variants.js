@@ -84,6 +84,11 @@ function applyCatalogChanges(data,before){
   const oldFilaments=new Map(before.colors.map(color=>[color.id,color]));
   for(const filament of data.colors){
     const previous=oldFilaments.get(filament.id);
+    if(!Object.hasOwn(filament,'finish')&&Object.hasOwn(previous??{},'finish'))filament.finish=previous.finish;
+    if(filament.finish!=null){
+      if(typeof filament.finish!=='string'||filament.finish.trim().length>40)throw Error('Finitura non valida');
+      filament.finish=filament.finish.trim()||null;
+    }
     if(!Object.hasOwn(filament,'canonicalColorId')){
       if(Object.hasOwn(previous??{},'canonicalColorId')) filament.canonicalColorId=previous.canonicalColorId;
       continue;

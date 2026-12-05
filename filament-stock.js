@@ -6,8 +6,16 @@ function preserve(data,before){
   const previous=new Map(before.colors.map(spool=>[spool.id,spool]));
   for(const spool of data.colors){
     const original=previous.get(spool.id);
-    if(original?.availableGrams!=null)spool.availableGrams=original.availableGrams;
-    else delete spool.availableGrams;
+    if(original){
+      if(original.availableGrams!=null)spool.availableGrams=original.availableGrams;
+      else delete spool.availableGrams;
+    }else if(spool.availableGrams!=null){
+      if(!Number.isFinite(spool.availableGrams)||spool.availableGrams<0||
+        !Number.isSafeInteger(Math.round(spool.availableGrams*1000))){
+        throw Error('Giacenza iniziale non valida');
+      }
+      spool.availableGrams=rounded(spool.availableGrams);
+    }else delete spool.availableGrams;
   }
 }
 
