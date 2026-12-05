@@ -1,3 +1,6 @@
+## 3.6.10
+- Il web permette di creare e selezionare una bobina senza abbandonare la bozza dell’ordine.
+
 ## 3.6.9
 - Cambio stato direttamente dalla tag dell’ordine.
 - Colori delle SKU associati automaticamente dal colore HEX delle bobine, conservando gli ID storici.
