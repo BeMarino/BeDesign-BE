@@ -1,3 +1,6 @@
+## 3.6.13
+- Cambio stato contemporaneo di più ordini.
+
 ## 3.6.12
 - Le etichette PosteDeliveryBusiness si ingrandiscono quando il quadrante adiacente è libero, conservando proporzioni e spazio per il riepilogo.
 

@@ -102,7 +102,27 @@ app.post('/api/changes',serial(async(q,r)=>{
  }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));await put(data,revision+1);void haNotify(data.orders.filter(o=>!before.orders.some(b=>b.id===o.id)));void haNotify(before.orders.filter(o=>!data.orders.some(b=>b.id===o.id)),true);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[],JSON.stringify(before.colors)!==JSON.stringify(data.colors)?['colors']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json(q.body.sync===true?{...readSync.sync(get(),true,q.body.token),backupOk}:{revision:revision+1,backupOk,data})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}
 }));
 app.post('/api/orders/cancellation',serial(async(q,r)=>{if(!full(q))return r.sendStatus(403);const {order,revision,restore,notes}=q.body;const row=get();if(row.revision!==revision)return r.sendStatus(409);const d=JSON.parse(row.body),o=d.orders.find(x=>x.id===order);if(!o)return r.sendStatus(404);if(restore===true){if(!o.cancellation)return r.sendStatus(400);o.status=o.cancellation.previousStatus||orderStatus.statuses[0];delete o.cancellation;}else{if(o.cancellation||typeof notes!=='string'||notes.length>4000)return r.sendStatus(400);o.cancellation={notes:notes.trim(),date:new Date().toISOString(),previousStatus:o.status};o.status='Annullato';}await put(d,row.revision+1);q.audit((restore?'Ripristino':'Annullamento')+' ordine '+order);r.json({ok:true});}));
-app.post('/api/status',serial(async(q,r)=>{if(q.actor.role!=='operator'&&!full(q))return r.sendStatus(403);const {order,status,revision,all}=q.body;const s=get();if(s.revision!==revision)return r.sendStatus(409);const d=JSON.parse(s.body),o=d.orders.find(o=>o.id===order);if(!o||o.cancellation||all!==true||!orderStatus.statuses.includes(status))return r.sendStatus(400);if(status==='Annullato')o.cancellation={notes:'',date:new Date().toISOString(),previousStatus:o.status};o.status=status;await put(d,revision+1);q.audit('Stato ordine '+order+' → '+status);r.json({ok:true})}));
+app.post('/api/status',serial(async(q,r)=>{
+ if(q.actor.role!=='operator'&&!full(q))return r.sendStatus(403);
+ const {order,orders,revision,all,status,notes=''}=q.body;
+ const ids=orders??[order];
+ if(!Array.isArray(ids)||!ids.length||ids.length>100||new Set(ids).size!==ids.length||
+    ids.some(id=>typeof id!=='string'||!id)||all!==true||!orderStatus.statuses.includes(status)||
+    typeof notes!=='string'||notes.length>4000)return r.sendStatus(400);
+ const row=get();
+ if(row.revision!==revision)return r.sendStatus(409);
+ const data=JSON.parse(row.body),byId=new Map(data.orders.map(o=>[o.id,o]));
+ const selected=ids.map(id=>byId.get(id));
+ if(selected.some(o=>!o||o.cancellation))return r.sendStatus(400);
+ const date=new Date().toISOString();
+ for(const o of selected){
+  if(status==='Annullato')o.cancellation={notes:full(q)?notes.trim():'',date,previousStatus:o.status};
+  o.status=status;
+ }
+ await put(data,revision+1);
+ q.audit('Stato ordine '+ids.join(', ')+' → '+status);
+ r.json({ok:true});
+}));
 app.post('/api/printed',serial(async(q,r)=>{if(q.actor.role!=='operator'&&!full(q))return r.sendStatus(403);const {order,index,printed,revision}=q.body;const s=get();if(s.revision!==revision)return r.sendStatus(409);const d=JSON.parse(s.body),o=d.orders.find(o=>o.id===order);if(!o||o.cancellation||!Number.isInteger(index)||!o.items[index]||typeof printed!=='boolean')return r.sendStatus(400);o.items[index].printed=printed;orderStatus.normalize(o);await put(d,revision+1);q.audit('Stampa articolo ordine '+order);r.json({ok:true})}));
 const admin=(q,r,next)=>q.actor?.role==='admin'?next():r.sendStatus(403);
 function updateCategory(action){
