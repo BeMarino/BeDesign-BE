@@ -1,3 +1,6 @@
+## 3.6.14
+- Il cambio di stato in blocco supporta selezioni di oltre 100 ordini.
+
 ## 3.6.13
 - Cambio stato contemporaneo di più ordini.
 

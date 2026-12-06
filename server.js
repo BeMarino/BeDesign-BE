@@ -106,7 +106,7 @@ app.post('/api/status',serial(async(q,r)=>{
  if(q.actor.role!=='operator'&&!full(q))return r.sendStatus(403);
  const {order,orders,revision,all,status,notes=''}=q.body;
  const ids=orders??[order];
- if(!Array.isArray(ids)||!ids.length||ids.length>100||new Set(ids).size!==ids.length||
+ if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||
     ids.some(id=>typeof id!=='string'||!id)||all!==true||!orderStatus.statuses.includes(status)||
     typeof notes!=='string'||notes.length>4000)return r.sendStatus(400);
  const row=get();
