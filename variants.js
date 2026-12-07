@@ -181,7 +181,7 @@ function applyOrderSnapshots(data,before){
     for(const item of order.items){
       const productId=productOf(item);
       const old=item.skuLineId?snapshots.get(item.skuLineId)
-        :item.variantId==null&&withoutLineId.get(productId)===1?unclaimed.get(productId):null;
+        :!Object.hasOwn(item,'variantId')&&withoutLineId.get(productId)===1?unclaimed.get(productId):null;
       if(old){
         if(used.has(old.skuLineId)||productOf(item)!==productOf(old)||(item.variantId!=null&&item.variantId!==old.variantId)){
           throw Error('Variante storica incompatibile con la riga ordine');

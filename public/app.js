@@ -342,7 +342,7 @@ if(page==='Nuovo ordine'){captureOrder();v.innerHTML=`<section><h2>Scegli artico
   <label for="unitSale">Prezzo unitario (€)<input id="unitSale" type="number" min="0" step=".01" value="${esc(data.products[selected]?.price??'')}" oninput="updateEstimate(false)"></label>
  </div>
  <div class="draft-item-footer"><div id="estimate" role="status"></div><button type="button" class="primary" onclick="addItem()">Aggiungi articolo</button></div>
- </div></section><section><h2>${editBase?'Modifica ordine':'Ordine'}</h2>${draft.map((i,n)=>`<div class="line">${pic(i)} ${esc(i.name)} ${i.sku||i.variantId?'· '+esc(i.sku||(data.variants||[]).find(v=>v.id===i.variantId)?.sku):''} × ${i.qty} · ${esc(i.colors.join(', '))} · ${money(i.price*i.qty)} · ${costSummary({items:[i]})} <button onclick="editDraftLine(${n})">Modifica</button><button onclick="draft.splice(${n},1);render()">×</button></div>`).join('')}<p>Prezzo di listino: ${money(listTotal({items:draft}))}</p><form id="order"><label>Prezzo finale di vendita (€)<input id="salePrice" name="salePrice" type="number" min="0" step=".01" required value="${esc(draftPrice??listTotal({items:draft}))}" oninput="updateSale()"></label><button type="button" onclick="draftPrice=null;$('#salePrice').value=listTotal({items:draft});updateSale();draftPrice=null">Ripristina listino</button><p id="saleSummary">${adjustment({items:draft,salePrice:draftPrice})} · ${costSummary({items:draft,salePrice:draftPrice})}</p><label>Provenienza<select name="source" required><option value="VIN">Vinted</option><option value="AMZ">Amazon</option><option value="PVT">Privato</option><option value="ECM">E-commerce</option><option value="ETS">Etsy</option><option value="EBY">eBay</option><option value="ALT" selected>Altro</option></select></label><input name="customer" required placeholder="Cliente"><textarea name="notes" placeholder="Note"></textarea><label>Spedire entro (facoltativo)<input type="date" name="shipBy" value="${esc(draftShipBy)}" oninput="draftShipBy=this.value"></label><label>Etichette di spedizione (facoltative)<input name="shippingFiles" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp"></label><input name="paid" type="number" min="0" step=".01" placeholder="Acconto €"><label>Stato<select name="status">${opts(statuses.filter(x=>x!=='Annullato'),editBase?.status||statuses[0])}</select></label><button class="primary">${editBase?'Salva ordine':'Crea ordine'}</button><button type="button" onclick="go('Ordini')">Annulla</button></form></section>`;restoreOrder();searchProducts(productQueries[page]);updateEstimate(true);$('#order').onsubmit=async e=>{e.preventDefault();captureOrder();if(!draft.length)return alert('Aggiungi un articolo');let f=new FormData(e.target),orderId=editBase?.id||id(),files=orderFiles;if(files.length>20||files.some(f=>f.size>10485760))return alert('Massimo 20 allegati, 10 MB per file');const next=orderPricing.normalize({...editBase,id:orderId,date:editBase?.date||new Date().toISOString(),customer:f.get('customer'),source:editBase?.source||f.get('source'),notes:f.get('notes'),shipBy:f.get('shipBy')||null,paid:+f.get('paid'),salePrice:Number(f.get('salePrice')),status:f.get('status'),items:structuredClone(draft)});if(editBase){const idx=data.orders.findIndex(o=>o.id===orderId);if(idx<0||!orderSync.equal(data.orders[idx],editBase))return alert('Ordine modificato altrove: riapri il dettaglio');}e.target.querySelector('button.primary').disabled=true;try{await saveQueue;const r=await postJSON('/api/changes',{sync:true,token:syncToken,changes:[{kind:'orders',id:orderId,before:editBase,after:next}]});const result=expandSync(r,savedBase);data=result.data;savedBase=structuredClone(data);revision=result.revision;draft=[];draftPrice=null;draftShipBy='';orderFields={};orderFiles=[];editBase=null;try{await sendShipping(orderId,files)}catch(e){alert('Ordine creato. Caricamento etichette interrotto: '+e.message+'; riprova dal dettaglio.')}page='Ordini';await load();go('Ordini')}catch(err){alert(err.message);e.target.querySelector('button.primary').disabled=false}};return}
+ </div></section><section><h2>${editBase?'Modifica ordine':'Ordine'}</h2>${draft.map((i,n)=>`<div class="line">${pic(i)} ${esc(i.name)} ${i.sku||i.variantId?'· '+esc(i.sku||(data.variants||[]).find(v=>v.id===i.variantId)?.sku):''} × ${i.qty} · ${esc(i.colors.join(', '))} · ${money(i.price*i.qty)} · ${costSummary({items:[i]})} <button onclick="editDraftLine(${n})">Modifica</button><button onclick="draft.splice(${n},1);render()">×</button></div>`).join('')}<p>Prezzo di listino: ${money(listTotal({items:draft}))}</p><form id="order"><label>Prezzo finale di vendita (€)<input id="salePrice" name="salePrice" type="number" min="0" step=".01" required value="${esc(draftPrice??listTotal({items:draft}))}" oninput="updateSale()"></label><button type="button" onclick="draftPrice=null;$('#salePrice').value=listTotal({items:draft});updateSale();draftPrice=null">Ripristina listino</button><p id="saleSummary">${adjustment({items:draft,salePrice:draftPrice})} · ${costSummary({items:draft,salePrice:draftPrice})}</p><label>Provenienza<select name="source" required><option value="VIN">Vinted</option><option value="AMZ">Amazon</option><option value="PVT">Privato</option><option value="ECM">E-commerce</option><option value="ETS">Etsy</option><option value="EBY">eBay</option><option value="ALT" selected>Altro</option></select></label><input name="customer" required placeholder="Cliente">${editBase?`<label>Data ordine<input name="orderDate" type="date" required></label>`:''}<textarea name="notes" placeholder="Note"></textarea><label>Spedire entro (facoltativo)<input type="date" name="shipBy" value="${esc(draftShipBy)}" oninput="draftShipBy=this.value"></label><label>Etichette di spedizione (facoltative)<input name="shippingFiles" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp"></label><input name="paid" type="number" min="0" step=".01" placeholder="Acconto €"><label>Stato<select name="status">${opts(statuses.filter(x=>x!=='Annullato'),editBase?.status||statuses[0])}</select></label><button class="primary">${editBase?'Salva ordine':'Crea ordine'}</button><button type="button" onclick="go('Ordini')">Annulla</button></form></section>`;restoreOrder();searchProducts(productQueries[page]);updateEstimate(true);$('#order').onsubmit=async e=>{e.preventDefault();captureOrder();if(!draft.length)return alert('Aggiungi un articolo');let f=new FormData(e.target),orderId=editBase?.id||id(),files=orderFiles;if(files.length+(editBase?.shipping?.length||0)>20||files.some(f=>f.size>10485760))return alert('Massimo 20 allegati, 10 MB per file');const next=orderPricing.normalize({...editBase,id:orderId,date:editBase&&f.get('orderDate')===localOrderDay(editBase.date)?editBase.date:new Date(f.get('orderDate')?f.get('orderDate')+'T00:00:00':Date.now()).toISOString(),customer:f.get('customer'),source:f.get('source'),notes:f.get('notes'),shipBy:f.get('shipBy')||null,paid:+f.get('paid'),salePrice:Number(f.get('salePrice')),status:f.get('status'),items:structuredClone(draft)});if(editBase){const idx=data.orders.findIndex(o=>o.id===orderId);if(idx<0||!orderSync.equal(data.orders[idx],editBase))return alert('Ordine modificato altrove: riapri il dettaglio');}e.target.querySelector('button.primary').disabled=true;try{await saveQueue;const r=await postJSON('/api/changes',{sync:true,token:syncToken,changes:[{kind:'orders',id:orderId,before:editBase,after:next}]});const result=expandSync(r,savedBase);data=result.data;savedBase=structuredClone(data);revision=result.revision;draft=[];draftPrice=null;draftShipBy='';orderFields={};orderFiles=[];editBase=null;try{await sendShipping(orderId,files)}catch(e){alert('Ordine salvato. Caricamento etichette interrotto: '+e.message+'; riprova dal dettaglio.')}page='Ordini';await load();go('Ordini')}catch(err){alert(err.message);e.target.querySelector('button.primary').disabled=false}};return}
 if(page==='Ordini'){renderOrders(v,true);return}
 renderBackup(v)}
 async function renderBackup(v){v.innerHTML='<section>Caricamento impostazioni backup…</section>';try{const r=await fetch('/api/backup/settings');if(!r.ok)throw Error(await r.text());const b=await r.json();if(page!=='Backup')return;const labels={products:'Prodotti',colors:'Filamenti',orders:'Ordini',models:'File STL e 3MF',users:'Utenti e credenziali (copia protetta in /data)'};const checks=(group)=>Object.keys(b[group]).map(k=>`<label style="display:block"><input type="checkbox" data-group="${group}" data-key="${k}" ${b[group][k]?'checked':''}> ${labels[k]}</label>`).join('');v.innerHTML=`<section><h2>Impostazioni backup</h2><label><input id="backupEnabled" type="checkbox" ${b.enabled?'checked':''}> Backup automatico attivo</label><h3>Dati da includere</h3>${checks('include')}<h3>Backup dopo la creazione di</h3>${checks('onCreate')}<p>Ultimo backup: ${esc(b.last||'Mai')}</p><p>Le modifiche e le eliminazioni non attivano il backup. I backup precedenti non vengono eliminati cambiando le impostazioni. Ripristino automatico solo se manca il database.</p><button onclick="saveBackupSettings()">Salva impostazioni</button> <button onclick="runBackup()">Esegui backup ora</button></section><section><h2>Esportazione manuale</h2><button onclick="backup()">Esporta JSON completo (dati commerciali)</button><p>Ripristina JSON completo (sostituisce i dati)</p><input type="file" accept=".json" onchange="restore(this.files[0])"></section><section><h2>Archiviazione immagini</h2><button onclick="photoAudit()">Analizza immagini</button><div id="photoAuditResult"></div></section>`}catch(e){v.textContent=e.message}}
@@ -711,9 +711,10 @@ async function photoAudit(){const v=$('#photoAuditResult');if(!v)return;try{cons
 async function photoAuditAction(action,body){try{const r=await fetch('/api/photos-audit/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-BD-Request':'1'},body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());await photoAudit();}catch(e){alert(e.message);}}
 
 let editBase=null,orderFields={},orderFiles=[];
-function captureOrder(){const f=$('#order');if(!f)return;for(const k of ['customer','notes','paid','source','status','shipBy'])if(f.elements[k])orderFields[k]=f.elements[k].value;if(f.elements.shippingFiles.files.length)orderFiles=[...f.elements.shippingFiles.files];}
-function restoreOrder(){const f=$('#order');for(const [k,v] of Object.entries(orderFields))if(f.elements[k])f.elements[k].value=v??'';if(editBase)f.elements.source.disabled=true;f.elements.shippingFiles.onchange=()=>{orderFiles=[...f.elements.shippingFiles.files]};if(orderFiles.length){const dt=new DataTransfer();orderFiles.forEach(x=>dt.items.add(x));f.elements.shippingFiles.files=dt.files;}}
-function startEditOrder(n){editBase=structuredClone(data.orders[n]);draft=structuredClone(editBase.items);draftPrice=total(editBase);draftShipBy=editBase.shipBy||'';orderFields={customer:editBase.customer,notes:editBase.notes,paid:editBase.paid,source:editBase.source,status:editBase.status,shipBy:draftShipBy};orderFiles=[];selected=null;page='Nuovo ordine';render();}
+function captureOrder(){const f=$('#order');if(!f)return;for(const k of ['customer','notes','paid','source','status','shipBy','orderDate'])if(f.elements[k])orderFields[k]=f.elements[k].value;if(f.elements.shippingFiles.files.length)orderFiles=[...f.elements.shippingFiles.files];}
+function restoreOrder(){const f=$('#order');for(const [k,v] of Object.entries(orderFields))if(f.elements[k])f.elements[k].value=v??'';f.elements.shippingFiles.onchange=()=>{orderFiles=[...f.elements.shippingFiles.files]};if(orderFiles.length){const dt=new DataTransfer();orderFiles.forEach(x=>dt.items.add(x));f.elements.shippingFiles.files=dt.files;}}
+function localOrderDay(value){const date=new Date(value);return Number.isFinite(date.getTime())?[date.getFullYear(),date.getMonth()+1,date.getDate()].map((part,i)=>String(part).padStart(i?2:4,'0')).join('-'):'';}
+function startEditOrder(n){editBase=structuredClone(data.orders[n]);draft=structuredClone(editBase.items);draftPrice=total(editBase);draftShipBy=editBase.shipBy||'';orderFields={customer:editBase.customer,notes:editBase.notes,paid:editBase.paid,source:editBase.source,status:editBase.status,shipBy:draftShipBy};orderFields.orderDate=localOrderDay(editBase.date);orderFiles=[];selected=null;page='Nuovo ordine';render();}
 function inlineFilament(trigger){
  const d=document.createElement('dialog');
  d.className='product-category-dialog';
@@ -758,4 +759,83 @@ function inlineFilament(trigger){
 }
 
 async function inlineProduct(){const d=document.createElement('dialog');d.innerHTML='<form><h3>Nuovo prodotto</h3><label>Nome<input name="name" required></label><label>Prezzo €<input name="price" type="number" min="0" step=".01" required></label><label>Grammi<input name="grams" type="number" min="0" step="any"></label><label>Descrizione<textarea name="description"></textarea></label><fieldset><legend>Foto (massimo 3)</legend><input id="productPhotoPicker" type="file" accept="image/*" multiple><div id="productPhotoCount"></div><div id="productPhotoList" class="product-photo-list"></div></fieldset><button>Salva prodotto</button><button type="button" onclick="this.closest(\'dialog\').close()">Annulla</button></form>';d.querySelector('[name=name]').closest('label').insertAdjacentHTML('afterend',categoryField('99',true));document.body.append(d);const photoEntries=initProductPhotos({},d);d.onclose=()=>{for(const entry of photoEntries)if(entry.file)URL.revokeObjectURL(entry.src);d.remove()};d.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),b=e.target.querySelector('button');b.disabled=true;try{const product={id:id(),categoryId:f.get('categoryId')??undefined,name:f.get('name').trim(),price:Number(f.get('price')),grams:optionalNumber(f.get('grams')),description:f.get('description'),photos:[]};if(!product.name)throw Error('Nome obbligatorio');product.photos=await collectPhotos(photoEntries);if(product.photos.length)product.photo=product.photos[0];await saveQueue;const r=await postJSON('/api/changes',{sync:true,token:syncToken,changes:[{kind:'products',id:product.id,before:null,after:product}]});const result=expandSync(r,savedBase);data=orderSync.merge(savedBase,data,result.data);savedBase=structuredClone(result.data);revision=result.revision;const idx=data.products.findIndex(x=>x.id===product.id);if(idx>=0){captureOrder();selected=idx;render();selectDraftProduct(idx);}d.close();}catch(e){alert(e.message)}finally{b.disabled=false}};d.showModal();}
-function editDraftLine(n){const i=draft[n],d=document.createElement('dialog');d.innerHTML=`<form><h3>${esc(i.name)}</h3><label>Quantità<input name="qty" type="number" min="1" required value="${i.qty}"></label><label>Prezzo unitario<input name="price" type="number" min="0" step=".01" required value="${i.price}"></label><label><input name="printed" type="checkbox" ${i.printed?'checked':''}> Stampato</label>${(i.filamentCosts||[]).map((p,k)=>`<fieldset><legend>${esc(p.label)}</legend><label>Grammi<input name="g${k}" type="number" min="0" step="any" value="${esc(p.grams)}"></label><label>€/kg<input name="p${k}" type="number" min="0" step="any" value="${esc(p.priceKg)}"></label></fieldset>`).join('')}<button>Salva articolo</button><button type="button" onclick="this.closest('dialog').close()">Annulla</button></form>`;document.body.append(d);const photoEntries=initProductPhotos({},d);d.onclose=()=>{for(const entry of photoEntries)if(entry.file)URL.revokeObjectURL(entry.src);d.remove()};d.querySelector('form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);i.qty=Number(f.get('qty'));i.price=Number(f.get('price'));i.printed=f.has('printed');(i.filamentCosts||[]).forEach((p,k)=>{const grams=optionalNumber(f.get('g'+k)),priceKg=optionalNumber(f.get('p'+k));if(grams!==p.grams)delete p.estimatedGrams;if(priceKg!==p.priceKg)delete p.estimatedPrice;p.grams=grams;p.priceKg=priceKg});i.unitCost=unitCost(i.filamentCosts||[]);d.close();render()};d.showModal();}
+function editDraftLine(index){
+ const line=draft[index],productId=line.productId??line.id,oldParts=line.filamentCosts||[];
+ const products=data.products.filter(product=>!product.archived||product.id===productId);
+ if(!products.some(product=>product.id===productId))products.unshift({...line,id:productId});
+ const spools=data.colors.map(spool=>({...spool,label:filamentLabel(spool)}));
+ const historical=oldParts.map((part,index)=>{
+  const current=part.id?spools.findIndex(spool=>spool.id===part.id):-1;
+  if(current>=0)return current;
+  spools.push({...part,label:part.label||line.colors?.[index]||'Filamento registrato'});
+  return spools.length-1;
+ });
+ const dialog=document.createElement('dialog');
+ dialog.innerHTML=`<form><h3>Modifica articolo</h3>
+  <label>Prodotto<select name="product">${products.map((p,n)=>`<option value="${n}" ${p.id===productId?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+  <label>Quantità<input name="qty" type="number" min="1" required value="${esc(line.qty)}"></label>
+  <label>Prezzo unitario (€)<input name="price" type="number" min="0" step=".01" required value="${esc(line.price)}"></label>
+  <label><input name="printed" type="checkbox" ${line.printed?'checked':''}> Stampato</label>
+  <fieldset><legend>Bobine</legend>${spools.map((spool,n)=>{
+   const previous=oldParts[historical.indexOf(n)],picked=previous!=null;
+   return `<div data-spool="${n}"><label><input type="checkbox" name="spool" value="${n}" ${picked?'checked':''}> ${esc(spool.label)}</label>
+    <div data-weight ${picked?'':'hidden'}><label>Grammi per pezzo<input name="grams" type="number" min="0" step="any" value="${esc(previous?.grams)}" ${picked?'':'disabled'}></label>
+    <label>Prezzo bobina (€/kg)<input name="priceKg" type="number" min="0" step="any" value="${esc(picked?previous.priceKg:spool.priceKg)}" ${picked?'':'disabled'}></label></div></div>`;
+  }).join('')}</fieldset>
+  <label>Variante SKU<select name="variant"></select></label>
+  <button class="primary">Salva articolo</button><button type="button" onclick="this.closest('dialog').close()">Annulla</button></form>`;
+ document.body.append(dialog);
+ dialog.onclose=()=>dialog.remove();
+ const form=dialog.querySelector('form');
+ const picked=()=>[...form.querySelectorAll('[name=spool]:checked')].map(input=>Number(input.value));
+ const sameSpools=selected=>selected.length===historical.length&&historical.every(n=>selected.includes(n));
+ function refreshVariants(preferred=form.elements.variant.value){
+  const product=products[Number(form.elements.product.value)],selected=picked();
+  const options=(data.variants||[]).filter(v=>v.productId===product.id&&variantMatchesFilaments(v,selected.map(n=>spools[n].id)));
+  if(line.variantId&&product.id===productId&&sameSpools(selected)&&!options.some(v=>v.id===line.variantId)){
+   options.push({id:line.variantId,sku:line.sku||'Variante registrata'});
+  }
+  form.elements.variant.innerHTML='<option value="">Nessuna variante</option>'+options.map(v=>`<option value="${esc(v.id)}">${esc(v.sku)}</option>`).join('');
+  if(options.some(v=>v.id===preferred))form.elements.variant.value=preferred;
+ }
+ refreshVariants(line.variantId);
+ form.onchange=event=>{
+  if(event.target.name==='spool'){
+   const fields=event.target.closest('[data-spool]').querySelector('[data-weight]');
+   fields.hidden=!event.target.checked;
+   fields.querySelectorAll('input').forEach(input=>input.disabled=fields.hidden);
+   refreshVariants();
+  }
+  if(event.target.name==='product'){
+   form.elements.price.value=products[Number(form.elements.product.value)].price;
+   refreshVariants('');
+  }
+ };
+ form.onsubmit=event=>{
+  event.preventDefault();
+  const product=products[Number(form.elements.product.value)],selected=picked();
+  const parts=selected.map(n=>{
+   const spool=spools[n],previous=oldParts[historical.indexOf(n)];
+   const fields=form.querySelector(`[data-spool="${n}"]`);
+   const grams=optionalNumber(fields.querySelector('[name=grams]').value);
+   const priceKg=optionalNumber(fields.querySelector('[name=priceKg]').value);
+   const part={...(previous||{id:spool.id,label:spool.label,material:materialCodeForVariant(spool.material)||null,
+    canonicalColorId:spool.canonicalColorId??null}),grams,priceKg};
+   if(grams!==previous?.grams)delete part.estimatedGrams;
+   if(priceKg!==previous?.priceKg)delete part.estimatedPrice;
+   return part;
+  });
+  const variantId=form.elements.variant.value||null;
+  const next={...(product.id===productId?line:product),qty:Number(form.elements.qty.value),
+   price:Number(form.elements.price.value),printed:form.elements.printed.checked,filamentCosts:parts,
+   colors:parts.length?parts.map(part=>part.label):!oldParts.length&&product.id===productId?line.colors:[],
+   unitCost:unitCost(parts)};
+  if(!(product.id===productId&&sameSpools(selected)&&variantId===(line.variantId??null))){
+   delete next.sku;delete next.skuLineId;next.variantId=variantId;
+  }
+  draft[index]=next;
+  dialog.close();
+  render();
+ };
+ dialog.showModal();
+}

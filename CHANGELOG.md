@@ -1,3 +1,6 @@
+## 3.6.15
+- Modifica di prodotto, bobine, variante, data e provenienza negli ordini esistenti.
+
 ## 3.6.14
 - Il cambio di stato in blocco supporta selezioni di oltre 100 ordini.
 
