@@ -1,3 +1,6 @@
+## 3.6.16
+- Totale di vendita degli ordini attivi.
+
 ## 3.6.15
 - Modifica di prodotto, bobine, variante, data e provenienza negli ordini esistenti.
 
