@@ -109,8 +109,8 @@ function lineMetrics(item){
 }
 
 function counters(){
-  return {orders:0,units:0,revenue:0,paid:0,cost:0,grams:0,
-    missingRevenueOrders:0,missingPaidOrders:0,missingCostLines:0,missingGramLines:0,
+  return {orders:0,units:0,revenue:0,cost:0,grams:0,
+    missingRevenueOrders:0,missingCostLines:0,missingGramLines:0,
     unallocatedRevenue:0,unallocatedOrders:0};
 }
 
@@ -126,15 +126,13 @@ function accumulateOrder(target,financial){
   target.orders++;
   if(financial.revenue===null)target.missingRevenueOrders++;
   else target.revenue+=financial.revenue;
-  if(financial.paid===null)target.missingPaidOrders++;
-  else target.paid+=financial.paid;
   if(financial.unallocated){target.unallocatedOrders++;target.unallocatedRevenue+=financial.unallocatedRevenue;}
   financial.lines.forEach(line=>accumulateLine(target,line));
 }
 
 function present(value){
   const profit=value.revenue-value.cost;
-  return {...value,revenue:value.revenue/100,paid:value.paid/100,cost:value.cost/100,
+  return {...value,revenue:value.revenue/100,cost:value.cost/100,
     unallocatedRevenue:value.unallocatedRevenue/100,profit:profit/100,
     margin:value.revenue?profit/value.revenue*100:null,
     averageOrder:value.orders>value.missingRevenueOrders
@@ -150,7 +148,7 @@ function addRanking(map,key,label,line,revenue){
 }
 
 function compare(current,previous){
-  const keys=['revenue','paid','cost','profit','orders','units','grams'];
+  const keys=['revenue','cost','profit','orders','units','grams'];
   return Object.fromEntries(keys.map(key=>{
     const delta=current[key]-previous[key];
     return [key,{delta,percent:previous[key]>0?delta/previous[key]*100:null}];
@@ -203,16 +201,13 @@ function report(data,query={},now=new Date()){
     const date=localDay(order.date);
     if(date===null){missingOrderDates++;continue;}
     if(date<previous.from||date>=current.end)continue;
-    const gross=total(order),paid=pricing.valid(order.paid)?cents(order.paid):null;
+    const gross=total(order);
     const allocated=split(gross,items);
     const partial=useLineFilters&&indices.length<items.length;
     const shares=indices.map(index=>allocated[index]);
     const revenue=partial?(shares.some(value=>value===null)?null:shares.reduce((a,b)=>a+b,0)):gross;
-    const splitPaid=partial?split(paid,items):null;
-    const attributedPaid=partial?indices.map(index=>splitPaid[index]):null;
     const financial={
       revenue,
-      paid:partial?(attributedPaid.some(value=>value===null)?null:attributedPaid.reduce((a,b)=>a+b,0)):paid,
       lines:indices.map(index=>lineMetrics(items[index])),
       unallocated:useLineFilters?gross!==null&&gross>0&&shares.some(value=>value===null)
         :gross!==null&&gross>0&&(!items.length||allocated.some(value=>value===null)),

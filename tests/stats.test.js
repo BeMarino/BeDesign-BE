@@ -56,7 +56,7 @@ test('final sale includes adjustments, reconciles cents and counts orders once',
   assert.equal(r.metrics.orders,2);
   assert.equal(r.metrics.units,4);
   assert.equal(r.metrics.revenue,40);
-  assert.equal(r.metrics.paid,28);
+  assert.equal(Object.hasOwn(r.metrics,'paid'),false);
   assert.equal(r.metrics.cost,8);
   assert.equal(r.metrics.profit,32);
   assert.equal(r.metrics.grams,400);
@@ -110,7 +110,7 @@ test('cross-filters combine AND between dimensions and OR within a dimension',()
   assert.equal(result.metrics.orders,1);
   assert.equal(result.metrics.units,1);
   assert.equal(result.metrics.revenue,20);
-  assert.equal(result.metrics.paid,10);
+  assert.equal(Object.hasOwn(result.metrics,'paid'),false);
   assert.equal(result.metrics.grams,100);
   assert.equal(result.series[0].revenue,20);
   assert.deepEqual(result.products.map(row=>row.id),['p']);

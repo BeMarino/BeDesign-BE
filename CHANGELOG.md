@@ -1,3 +1,6 @@
+## 3.6.17
+- Ordini e statistiche usano il prezzo finale di vendita, con rimozione dei campi di incasso e residuo.
+
 ## 3.6.16
 - Totale di vendita degli ordini attivi.
 
