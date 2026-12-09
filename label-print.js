@@ -5,4 +5,11 @@ function validate(body,orders,dir){const items=body.items;if(!Array.isArray(item
 function config(b){const host=String(b.host||''),printer=String(b.printer||''),port=Number(b.port||631);if(!/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$/.test(host)||! /^[a-zA-Z0-9_-]{1,127}$/.test(printer)||!Number.isInteger(port)||port<1||port>65535)throw Error('Configurazione CUPS non valida');return {host,port,printer};}
 async function generate(spec,fn){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bd-label-')),file=path.join(dir,'labels.pdf');try{await new Promise((resolve,reject)=>{const child=execFile('python3',[path.join(__dirname,'label-layout.py'),file],{timeout:60000},(e)=>e?reject(Error('Elaborazione PDF fallita: '+e.message)):resolve());child.stdin.on('error',()=>{});child.stdin.end(JSON.stringify(spec));});return await fn(file);}finally{fs.rmSync(dir,{recursive:true,force:true});}}
 async function submit(c,file){const {stdout}=await exec('lp',['-h',`${c.host}:${c.port}`,'-d',c.printer,'-o','media=A4','-o','sides=one-sided','-o','print-scaling=none','-o','print-color-mode=monochrome',file],{timeout:20000});return stdout.trim();}
-module.exports={validate,config,generate,submit};
+function markPrinted(orders, items, printedAt) {
+  const byOrder = new Map(orders.map(order => [order.id, order]));
+  for (const {order, file} of items) {
+    const attachment = byOrder.get(order).shipping.find(label => label.file === file);
+    attachment.printedAt = printedAt;
+  }
+}
+module.exports={validate,config,generate,submit,markPrinted};

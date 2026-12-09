@@ -4,3 +4,20 @@ test('crop defaults, margin and inactive orders',()=>{const x={order:'a',file,sl
 test('product names come from stored order',()=>{const x={order:'a',file,slot:0,names:['fake']};assert.deepEqual(validate({items:[x]},[{...orders[0],items:[{name:'Vaso'},{name:'  Wall art  '}]}],'/tmp').items[0].names,['Vaso','Wall art']);});
 
 test('quantity and historical colors from order items',()=>{const x={order:'a',file,slot:0};assert.deepEqual(validate({items:[x]},[{...orders[0],items:[{name:'Vaso',qty:2,colors:['Nero · Bambu · PLA','Bianco · Bambu · PLA']},{name:'Piatto',qty:1,filamentCosts:[{label:'Verde · Marca · PETG'}]},{name:'Vaso',qty:3,colors:['Rosso']}]}],'/tmp').items[0].names,['2 x Vaso - Nero, Bianco','1 x Piatto - Verde','3 x Vaso - Rosso']);});
+test('records print submission only for the selected order attachments', () => {
+  const {markPrinted} = require('../label-print');
+  const selected = {file: 'selected.pdf'};
+  const other = {file: 'other.pdf'};
+  const previous = {file: 'previous.pdf', printedAt: '2026-12-01T10:00:00.000Z'};
+  const orders = [
+    {id: 'first', shipping: [selected, other]},
+    {id: 'second', shipping: [previous]},
+  ];
+  const printedAt = '2026-12-09T10:00:00.000Z';
+
+  markPrinted(orders, [{order: 'first', file: selected.file}], printedAt);
+
+  assert.equal(selected.printedAt, printedAt);
+  assert.equal(other.printedAt, undefined);
+  assert.equal(previous.printedAt, '2026-12-01T10:00:00.000Z');
+});

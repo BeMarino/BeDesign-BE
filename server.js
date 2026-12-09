@@ -205,8 +205,37 @@ const labelPrint=require('./label-print'), printConfig=path.join(root,'cups.json
 const cupsSettings=()=>fs.existsSync(printConfig)?JSON.parse(fs.readFileSync(printConfig,'utf8')):null;
 app.get('/api/labels/settings',shippingWrite,(q,r)=>r.json({configured:!!cupsSettings(),...(q.actor.role==='admin'?cupsSettings():{})}));
 app.post('/api/labels/settings',admin,(q,r)=>{try{atomic(printConfig,JSON.stringify(labelPrint.config(q.body)));r.json({ok:true});}catch(e){r.status(400).send(e.message);}});
-app.post('/api/labels/:action',shippingWrite,serial(async(q,r)=>{try{if(!['preview','print'].includes(q.params.action))return r.sendStatus(404);const spec=labelPrint.validate(q.body,JSON.parse(get().body).orders,shippingDir);await labelPrint.generate(spec,async file=>{if(q.params.action==='preview'){r.type('application/pdf').set('Cache-Control','no-store').send(fs.readFileSync(file));return;}const c=cupsSettings();if(!c)throw Error('Configurare CUPS prima della stampa');const job=await labelPrint.submit(c,file);r.json({job});});}catch(e){r.status(400).send(e.message);}}));
-app.post('/api/orders/:order/shipping',shippingWrite,express.raw({type:'application/octet-stream',limit:'10mb'}),serial(async(q,r)=>{const {row,d,o}=shippingOrder(q);if(!o)return r.sendStatus(404);if(!Buffer.isBuffer(q.body)||!q.body.length)return r.sendStatus(400);const ext=shippingType(q.body);if(!ext)return r.status(400).send('Formato non supportato: PDF, PNG, JPEG o WebP');const list=o.shipping||[];if(list.length>=20)return r.status(400).send('Massimo 20 allegati per ordine');let name;try{name=decodeURIComponent(q.headers['x-file-name']||'')}catch{return r.sendStatus(400)}name=Array.from(name.replace(/[\x00-\x1f\x7f/\\]/g,'_')).slice(0,180).join('')||'Etichetta.'+ext;const file=crypto.randomBytes(16).toString('hex')+'.'+ext;try{atomic(path.join(shippingDir,file),q.body);o.shipping=[...list,{file,name,size:q.body.length,type:ext}];orderCodes.normalize(d);await put(d,row.revision+1);q.audit('Allegato spedizione aggiunto a ordine '+o.id);r.json({ok:true})}catch(e){console.error(e);r.status(500).send('Salvataggio allegato fallito')}}));
+app.post('/api/labels/:action',shippingWrite,serial(async(q,r)=>{
+ const action=q.params.action;
+ if(!['preview','print'].includes(action))return r.sendStatus(404);
+ try{
+  const row=get();
+  const data=JSON.parse(row.body);
+  const spec=labelPrint.validate(q.body,data.orders,shippingDir);
+  if(action==='preview'){
+   const pdf=await labelPrint.generate(spec,file=>fs.readFileSync(file));
+   return r.type('application/pdf').set('Cache-Control','no-store').send(pdf);
+  }
+  const cups=cupsSettings();
+  if(!cups)throw Error('Configurare CUPS prima della stampa');
+  await labelPrint.generate(spec,async file=>{
+   const job=await labelPrint.submit(cups,file);
+   let warning;
+   try{
+    labelPrint.markPrinted(data.orders,spec.items,new Date().toISOString());
+    await put(data,row.revision+1);
+   }catch(error){
+    console.error('Stato stampa etichette non salvato',job,error);
+    warning='CUPS ha ricevuto il lavoro. Aggiornamento dello stato delle etichette fallito.';
+   }
+   r.json({job,warning});
+  });
+ }catch(error){
+  if(r.headersSent)console.error('Pulizia del PDF dopo l’invio in stampa',error);
+  else r.status(400).send(error.message);
+ }
+}));
+app.post('/api/orders/:order/shipping',shippingWrite,express.raw({type:'application/octet-stream',limit:'10mb'}),serial(async(q,r)=>{const {row,d,o}=shippingOrder(q);if(!o)return r.sendStatus(404);if(!Buffer.isBuffer(q.body)||!q.body.length)return r.sendStatus(400);const ext=shippingType(q.body);if(!ext)return r.status(400).send('Formato non supportato: PDF, PNG, JPEG o WebP');const list=o.shipping||[];if(list.length>=20)return r.status(400).send('Massimo 20 allegati per ordine');let name;try{name=decodeURIComponent(q.headers['x-file-name']||'')}catch{return r.sendStatus(400)}name=Array.from(name.replace(/[\x00-\x1f\x7f/\\]/g,'_')).slice(0,180).join('')||'Etichetta.'+ext;const file=crypto.randomBytes(16).toString('hex')+'.'+ext;try{atomic(path.join(shippingDir,file),q.body);o.shipping=[...list,{file,name,size:q.body.length,type:ext,addedAt:new Date().toISOString()}];orderCodes.normalize(d);await put(d,row.revision+1);q.audit('Allegato spedizione aggiunto a ordine '+o.id);r.json({ok:true})}catch(e){console.error(e);r.status(500).send('Salvataggio allegato fallito')}}));
 app.get('/api/orders/:order/shipping/:file',(q,r)=>{const {o}=shippingOrder(q),a=o?.shipping?.find(x=>x.file===q.params.file);if(!a||!(/^[a-f0-9]{32}\.(pdf|png|jpg|webp)$/.test(a.file)))return r.sendStatus(404);r.type(shippingTypes[a.file.split('.').pop()]);if(q.query.download==='1')return r.download(path.join(shippingDir,a.file),a.name);r.set('Content-Security-Policy',"default-src 'none'; sandbox");r.sendFile(path.join(shippingDir,a.file))});
 app.delete('/api/orders/:order/shipping/:file',shippingWrite,serial(async(q,r)=>{const {row,d,o}=shippingOrder(q);if(!o||!o.shipping?.some(x=>x.file===q.params.file))return r.sendStatus(404);o.shipping=o.shipping.filter(x=>x.file!==q.params.file);await put(d,row.revision+1);q.audit('Allegato spedizione rimosso da ordine '+o.id);r.json({ok:true})}));
 app.use((err,q,r,next)=>{console.error('Errore richiesta',q.method,q.path,err);if(r.headersSent)return next(err);if(/^\/(admin|auth|account|api)(\/|$)/.test(q.path))return r.status(err.status>=400&&err.status<600?err.status:500).json({error:'Errore server: controlla il registro add-on'});next(err)});

@@ -1,3 +1,6 @@
+## 3.6.19
+- Registra la data di aggiunta delle etichette e l’accettazione della stampa da parte di CUPS.
+
 ## 3.6.18
 - Totale del valore degli ordini anche nelle schede Completati e Annullati.
 
