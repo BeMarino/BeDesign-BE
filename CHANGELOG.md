@@ -1,3 +1,6 @@
+## 3.6.18
+- Totale del valore degli ordini anche nelle schede Completati e Annullati.
+
 ## 3.6.17
 - Ordini e statistiche usano il prezzo finale di vendita, con rimozione dei campi di incasso e residuo.
 
