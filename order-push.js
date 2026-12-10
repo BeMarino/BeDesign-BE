@@ -51,6 +51,14 @@ module.exports=function orderPush(db,root){
     return text;
   }
 
+  const previewSecret=crypto.randomBytes(32);
+  const signPreview=(id,expires)=>crypto.createHmac('sha256',previewSecret).update(id+':'+expires).digest('hex');
+  function verifyPreview(id,expires,signature){
+    return /^[a-f0-9-]{36}$/.test(id)&&typeof expires==='string'&&/^\d{10,13}$/.test(expires)&&Number(expires)>Date.now()&&
+      typeof signature==='string'&&/^[a-f0-9]{64}$/.test(signature)&&
+      crypto.timingSafeEqual(Buffer.from(signature),Buffer.from(signPreview(id,expires)));
+  }
+
   async function publish(notifications){
     if(!notifications.length||!fs.existsSync(keyFile))return;
     try{
@@ -63,6 +71,9 @@ module.exports=function orderPush(db,root){
       const token=await authorize(key);
       const endpoint='https://fcm.googleapis.com/v1/projects/'+encodeURIComponent(key.project_id)+'/messages:send';
       for(const notification of notifications){
+        const expires=Date.now()+60*60*1000;
+        const preview=notification.type==='created'&&notification.items.some(item=>item.photo)
+          ? '/api/push-preview/'+notification.id+'?expires='+expires+'&signature='+signPreview(notification.id,expires):'';
         await Promise.allSettled(targets.map(async device=>{
           const user=users.get(device.user_id);
           if(!user?.active||!['admin','operator','viewer'].includes(user.role))return;
@@ -72,7 +83,9 @@ module.exports=function orderPush(db,root){
             headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
             body:JSON.stringify({message:{token:device.token,
               android:{priority:'HIGH',ttl:'86400s'},data:{id:notification.id,title,
-                summary:notification.code||'Ordine BeDesign',detail:detail(notification,financial)}}})});
+                summary:notification.code||'Ordine BeDesign',detail:detail(notification,financial),
+                ...(notification.type==='created'?{orderId:String(notification.orderId)}:{}),
+                ...(financial&&preview?{preview}:{})}}})});
           if(!response.ok){
             const body=await response.json().catch(()=>({}));
             if(body.error?.details?.some(entry=>entry.errorCode==='UNREGISTERED'))remove.run(device.token,device.user_id);
@@ -86,5 +99,5 @@ module.exports=function orderPush(db,root){
   }
 
   return {register:(token,user)=>register.run(token,user,Date.now()),remove:(token,user)=>remove.run(token,user),publish,
-    configured:()=>fs.existsSync(keyFile)};
+    verifyPreview,configured:()=>fs.existsSync(keyFile)};
 };

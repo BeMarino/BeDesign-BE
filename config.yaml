@@ -1,5 +1,5 @@
 name: be.design Orders
-version: '3.6.22'
+version: '3.6.23'
 slug: bedesign_orders
 description: Gestione ordini stampa 3D
 arch: [aarch64, amd64]

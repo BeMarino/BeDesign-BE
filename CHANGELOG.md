@@ -1,3 +1,6 @@
+## 3.6.23
+- Anteprima immagini per le notifiche dei nuovi ordini.
+
 ## 3.6.22
 - Credenziale Firebase nella configurazione privata dell'add-on.
 

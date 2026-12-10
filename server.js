@@ -65,9 +65,14 @@ function recordOrderNotifications(data,before){
   ...before.orders.filter(order=>!current.has(order.id)).map(order=>['deleted',order])
  ];
  const date=new Date().toISOString();
+ const products=new Map(data.products.map(product=>[product.id,product]));
+ const image=item=>{
+  const product=products.get(item.productId??item.id);
+  return item.photos?.[0]||item.photo||item.thumbnail||product?.photos?.[0]||product?.photo||product?.thumbnail;
+ };
  const notifications=changes.map(([type,order])=>({
-  id:haCrypto.randomUUID(),type,date,code:order.orderCode,customer:order.customer,salePrice:order.salePrice,
-  items:order.items.map(item=>({name:item.name,qty:item.qty,
+  id:haCrypto.randomUUID(),type,date,orderId:order.id,code:order.orderCode,customer:order.customer,salePrice:order.salePrice,
+  items:order.items.map(item=>({name:item.name,qty:item.qty,photo:type==='created'?image(item):undefined,
    materials:item.filamentCosts?.length?item.filamentCosts.map(part=>({
     label:part.label||part.material,grams:part.grams
    })):(item.colors||[]).map(label=>({label}))}))
@@ -75,6 +80,20 @@ function recordOrderNotifications(data,before){
  data.orderNotifications=[...notifications,...(before.orderNotifications||[])].slice(0,200);
  return notifications;
 }
+
+app.get('/api/push-preview/:id',(q,r)=>{
+ if(!orderPush.verifyPreview(q.params.id,q.query.expires,q.query.signature))return r.sendStatus(403);
+ const notification=(JSON.parse(get().body).orderNotifications||[]).find(entry=>entry.id===q.params.id&&entry.type==='created');
+ const files=[...new Set((notification?.items||[]).map(item=>item.photo)
+  .filter(photo=>typeof photo==='string'&&photo.startsWith('/api/photos/')))]
+  .slice(0,12).map(photo=>photos.file(photo.slice('/api/photos/'.length))).filter(Boolean);
+ if(!files.length)return r.sendStatus(404);
+ require('node:child_process').execFile('python3',[path.join(__dirname,'push-preview.py'),...files],
+  {encoding:'buffer',timeout:4500,maxBuffer:512*1024},(error,output)=>{
+   if(error||!output.length)return r.sendStatus(404);
+   r.set('Cache-Control','private, no-store').type('jpeg').send(output);
+  });
+});
 
 app.use(express.json({limit:'40mb'}));require('./auth')(app,root,()=>automatic(['users']));app.use(express.static('public'));app.use('/three',express.static('node_modules/three'));
 const full=q=>q.actor.role==='admin'||(q.actor.role==='operator'&&q.actor.financial);
@@ -98,7 +117,7 @@ app.get('/api/v2/order-notifications',(q,r)=>{
  const financial=full(q);
  const notifications=JSON.parse(get().body).orderNotifications||[];
  r.set('Cache-Control','no-store');
- r.json({items:notifications.map(({salePrice,...notification})=>financial?{...notification,salePrice}:notification)});
+ r.json({items:notifications.map(({salePrice,...notification})=>financial?{...notification,salePrice}:{...notification,items:notification.items.map(({photo,...item})=>item)})});
 });
 app.get('/api/v2/events',(q,r)=>{require('./revision-events').stream(q,r,()=>get().revision);});
 app.get('/api/v2/revision',(q,r)=>{r.set('Cache-Control','no-store');r.json({revision:get().revision});});
