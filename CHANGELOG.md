@@ -1,3 +1,6 @@
+## 3.6.20
+- Notifiche in app per creazione ed eliminazione ordini, con dettaglio espandibile.
+
 ## 3.6.19
 - Registra la data di aggiunta delle etichette e l’accettazione della stampa da parte di CUPS.
 
