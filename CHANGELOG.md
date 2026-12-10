@@ -1,3 +1,6 @@
+## 3.6.21
+- Invio push Firebase per creazione ed eliminazione degli ordini.
+
 ## 3.6.20
 - Notifiche in app per creazione ed eliminazione ordini, con dettaglio espandibile.
 

@@ -53,6 +53,7 @@ if(!require('node:util').isDeepStrictEqual(original,migrated)){
 let queue=Promise.resolve();const serial=fn=>(q,r,next)=>{const job=queue.then(()=>fn(q,r));queue=job.catch(()=>{});return job.catch(next)};
 // Home Assistant integration: read-only bearer endpoint.
 const haCrypto=require('node:crypto');
+const orderPush=require('./order-push')(db,root);
 
 function haSummary(orders){const pending=orders.filter(o=>!['Consegnato','Annullato'].includes(o.status));const count=status=>pending.filter(o=>o.status===status).length;return {pending:pending.length,to_print:count('Da stampare'),printing:count('In stampa'),post_production:count('Post-produzione'),to_pack:count('Da impacchettare'),ready:count('Pronto per la consegna'),orders:pending.map(o=>({id:o.id,orderCode:o.orderCode,source:o.source,date:o.date,shipBy:o.shipBy||null,status:o.status,items:o.items.map(i=>({name:i.name,qty:i.qty,printed:i.printed}))}))};}
 app.get('/api/ha/summary',(q,r)=>{r.set('Cache-Control','no-store');const opts=haOptions(),expected=opts.ha_api_token,provided=q.headers.authorization||'';if(!opts.ha_enabled||typeof expected!=='string'||expected.length<32)return r.sendStatus(403);const a=Buffer.from('Bearer '+expected),b=Buffer.from(provided);if(a.length!==b.length||!haCrypto.timingSafeEqual(a,b))return r.sendStatus(401);r.json(haSummary(JSON.parse(get().body).orders));});
@@ -72,6 +73,7 @@ function recordOrderNotifications(data,before){
    })):(item.colors||[]).map(label=>({label}))}))
  }));
  data.orderNotifications=[...notifications,...(before.orderNotifications||[])].slice(0,200);
+ return notifications;
 }
 
 app.use(express.json({limit:'40mb'}));require('./auth')(app,root,()=>automatic(['users']));app.use(express.static('public'));app.use('/three',express.static('node_modules/three'));
@@ -81,6 +83,17 @@ app.get('/api/photos/:name',(q,r)=>{if(!full(q))return r.sendStatus(403);const f
 app.put('/api/stl/:id',(q,r,next)=>full(q)?next():r.sendStatus(403),express.raw({type:'application/octet-stream',limit:'100mb'}),(q,r)=>{if(!/^[a-z0-9]+$/.test(q.params.id)||!Buffer.isBuffer(q.body)||!q.body.length)return r.sendStatus(400);const ext=q.query.format||'stl';if(!['stl','3mf'].includes(ext))return r.sendStatus(400);if(ext==='3mf'&&(q.body.length<4||q.body.readUInt32LE(0)!==0x04034b50))return r.sendStatus(400);const name=q.params.id+'.'+ext;atomic(path.join(stlDir,name),q.body);r.sendStatus(201)});
 app.get('/api/stl/:id',(q,r)=>{if(!/^[a-z0-9]+$/.test(q.params.id))return r.sendStatus(400);const ext=q.query.format||'stl';if(!['stl','3mf'].includes(ext))return r.sendStatus(400);r.download(path.join(stlDir,q.params.id+'.'+ext))});
 const readApi=require('./read-api'), readSync=readApi.create();
+function updatePushDevice(action){
+ return (q,r)=>{
+  const token=q.body?.token;
+  if(typeof token!=='string'||!/^[A-Za-z0-9_:\-.]{20,4096}$/.test(token))return r.sendStatus(400);
+  if(action==='register'&&!orderPush.configured())return r.status(503).send('Invio push non configurato');
+  orderPush[action](token,q.actor.id);
+  r.json({ok:true});
+ };
+}
+app.post('/api/v2/push-device',updatePushDevice('register'));
+app.delete('/api/v2/push-device',updatePushDevice('remove'));
 app.get('/api/v2/order-notifications',(q,r)=>{
  const financial=full(q);
  const notifications=JSON.parse(get().body).orderNotifications||[];
@@ -108,7 +121,7 @@ app.put('/api/state',serial(async(q,r)=>{const {data,revision}=q.body;if(!full(q
  variants.applyOrderSnapshots(data,before);
  filamentStock.preserve(data,before);
  filamentStock.debit(data,before);
- }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));recordOrderNotifications(data,before);await put(data,revision+1);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[],JSON.stringify(before.colors)!==JSON.stringify(data.colors)?['colors']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json({revision:revision+1,backupOk})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}}));
+ }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));const notifications=recordOrderNotifications(data,before);await put(data,revision+1);void orderPush.publish(notifications);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[],JSON.stringify(before.colors)!==JSON.stringify(data.colors)?['colors']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json({revision:revision+1,backupOk})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}}));
 // Record-level optimistic mutations, serialized with legacy writers.
 app.post('/api/changes',serial(async(q,r)=>{
  if(!full(q))return r.sendStatus(403);
@@ -121,7 +134,7 @@ app.post('/api/changes',serial(async(q,r)=>{
  variants.applyOrderSnapshots(data,before);
  filamentStock.preserve(data,before);
  filamentStock.debit(data,before);
- }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));recordOrderNotifications(data,before);await put(data,revision+1);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[],JSON.stringify(before.colors)!==JSON.stringify(data.colors)?['colors']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json(q.body.sync===true?{...readSync.sync(get(),true,q.body.token),backupOk}:{revision:revision+1,backupOk,data})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}
+ }catch(e){return r.status(400).send(e.message)}try{orderCodes.normalize(data,before);orderStatus.normalizeData(data);const events=triggers.filter(k=>k!=='users'&&data[k].some(x=>!before[k].some(y=>y.id===x.id)));const notifications=recordOrderNotifications(data,before);await put(data,revision+1);void orderPush.publish(notifications);const backupOk=automatic(events.concat(JSON.stringify(before.products)!==JSON.stringify(data.products)?['products']:[],JSON.stringify(before.colors)!==JSON.stringify(data.colors)?['colors']:[]));q.audit("Salvataggio dati, revisione "+(revision+1));r.json(q.body.sync===true?{...readSync.sync(get(),true,q.body.token),backupOk}:{revision:revision+1,backupOk,data})}catch(e){console.error(e);r.status(500).send('Errore di persistenza: controlla il registro e riavvia prima di riprovare.');process.exitCode=1;setTimeout(()=>process.exit(1),100)}
 }));
 app.post('/api/orders/cancellation',serial(async(q,r)=>{if(!full(q))return r.sendStatus(403);const {order,revision,restore,notes}=q.body;const row=get();if(row.revision!==revision)return r.sendStatus(409);const d=JSON.parse(row.body),o=d.orders.find(x=>x.id===order);if(!o)return r.sendStatus(404);if(restore===true){if(!o.cancellation)return r.sendStatus(400);o.status=o.cancellation.previousStatus||orderStatus.statuses[0];delete o.cancellation;}else{if(o.cancellation||typeof notes!=='string'||notes.length>4000)return r.sendStatus(400);o.cancellation={notes:notes.trim(),date:new Date().toISOString(),previousStatus:o.status};o.status='Annullato';}await put(d,row.revision+1);q.audit((restore?'Ripristino':'Annullamento')+' ordine '+order);r.json({ok:true});}));
 app.post('/api/status',serial(async(q,r)=>{
