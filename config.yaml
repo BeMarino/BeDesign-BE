@@ -1,5 +1,5 @@
 name: be.design Orders
-version: '3.6.21'
+version: '3.6.22'
 slug: bedesign_orders
 description: Gestione ordini stampa 3D
 arch: [aarch64, amd64]
@@ -12,6 +12,7 @@ webui: http://[HOST]:[PORT:8080]
 
 map:
   - share:rw
+  - app_config
 
 homeassistant_api: true
 options:

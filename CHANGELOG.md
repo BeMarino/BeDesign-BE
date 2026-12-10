@@ -1,3 +1,6 @@
+## 3.6.22
+- Credenziale Firebase nella configurazione privata dell'add-on.
+
 ## 3.6.21
 - Invio push Firebase per creazione ed eliminazione degli ordini.
 

@@ -12,7 +12,7 @@ module.exports=function orderPush(db,root){
   const remove=db.prepare('DELETE FROM order_push_devices WHERE token=? AND user_id=?');
   const devices=db.prepare('SELECT token,user_id FROM order_push_devices WHERE updated>=?');
   const expire=db.prepare('DELETE FROM order_push_devices WHERE updated<?');
-  const keyFile=path.join(root,'firebase-service-account.json');
+  const keyFile='/config/firebase-service-account.json';
   let access,expires=0,refresh;
 
   async function authorize(key){
