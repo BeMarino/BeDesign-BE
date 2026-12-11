@@ -1,3 +1,6 @@
+## 3.6.25
+- Stampa di una singola etichetta dal dettaglio dell’ordine.
+
 ## 3.6.24
 - Modifica manuale dello stato di stampa di ogni etichetta.
 
