@@ -38,9 +38,10 @@ let url,printing=false;d.addEventListener('close',()=>{if(url)URL.revokeObjectUR
  const choice=await printMessage({title:'Stampare le etichette?',message:'Puoi controllare il foglio in anteprima prima di inviarlo alla stampante.',
   buttons:[['cancel','Annulla'],['preview','Anteprima PDF'],['print','Stampa',true]]});
  if(choice==='print'){
-  await labelRequest('print',body);
+  const result=await (await labelRequest('print',body)).json();
   d.close();
-  await printMessage({title:'Invio riuscito',message:'Etichette inviate alla stampante.',buttons:[['close','Chiudi',true]]});
+  await load().catch(error=>console.warn('Aggiornamento ordini fallito',error));
+  await printMessage({title:'Invio riuscito',message:result.warning||'Etichette inviate alla stampante.',buttons:[['close','Chiudi',true]]});
   return;
  }
  if(choice!=='preview')return;

@@ -1,3 +1,6 @@
+## 3.6.24
+- Modifica manuale dello stato di stampa di ogni etichetta.
+
 ## 3.6.23
 - Anteprima immagini per le notifiche dei nuovi ordini.
 
